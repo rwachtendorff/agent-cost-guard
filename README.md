@@ -20,6 +20,7 @@ Most agent frameworks make it easy to start a tool loop, and surprisingly easy t
 
 - **Hard USD & Token Caps (`BudgetExceededError`)** across Gemini, OpenAI, Anthropic, or custom/local models.
 - **Tool Loop & Oscillation Detection (`LoopDetectedError`)** using canonical SHA-256 argument hashing + sliding-window ping-pong detection.
+- **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`)** to wrap any Claude Desktop, Cursor, Windsurf, or Hermes stdio MCP server without changing server code.
 - **Tool & Untrusted-Text Guardrails (`PolicyViolationError`)** to block forbidden tools or prompt-injection attempts inside scraped content.
 - **Structured JSONL Trace + Standalone HTML Audit Report** (`agent-cost-guard report trace.jsonl`).
 
@@ -81,13 +82,29 @@ guard.record_llm_response(
 )
 ```
 
-## CLI Demo, Benchmark & HTML Report
+## CLI Demo, MCP STDIO Proxy, Benchmark & HTML Report
 
 ```bash
+# Wrap ANY stdio MCP server (Claude Desktop, Cursor, Windsurf, Hermes):
+agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
+
 python3 examples/benchmark_loop.py
 python3 examples/mcp_and_llm_quickstart.py
 python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html
 python3 -m agent_cost_guard.cli report demo_trace.jsonl --out audit.html
+```
+
+Drop-in `claude_desktop_config.json` / Cursor `mcp.json` snippet:
+
+```json
+{
+  "mcpServers": {
+    "filesystem-guarded": {
+      "command": "agent-cost-guard",
+      "args": ["mcp-proxy", "--repeat-limit", "3", "--log", "mcp_trace.jsonl", "--", "npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+    }
+  }
+}
 ```
 
 ## Running Tests

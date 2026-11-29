@@ -148,6 +148,9 @@
     <pre>pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 
+# Wrap any Claude Desktop / Cursor / Windsurf stdio MCP server in 1 line:
+agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
+
 # In Python (works directly with OpenAI, Anthropic, or Gemini response objects/dicts):
 # guard.record_llm_response(response, tool_name="web_fetch", tool_args={"url": url})
 
@@ -172,13 +175,13 @@ python3 examples/mcp_and_llm_quickstart.py</pre>
         <tr>
           <td><strong>MIT Core</strong></td>
           <td><strong>$0 (Free forever)</strong></td>
-          <td><code>SessionGuard</code>, pricing catalog, canonical SHA-256 loop/oscillation breaker, prompt-injection scanner, CLI &amp; zero-CDN HTML reports</td>
+          <td><code>SessionGuard</code>, pricing catalog, MCP STDIO proxy, canonical SHA-256 loop/oscillation breaker, prompt-injection scanner, CLI &amp; zero-CDN HTML reports</td>
           <td>MIT open source via GitHub / <code>pip install</code></td>
         </tr>
         <tr>
           <td><strong>Pro Production Policy &amp; MCP Pack</strong></td>
           <td><strong>$7 USD (one-time)</strong></td>
-          <td>4 production JSON policy profiles, drop-in sync/async <code>MCPToolGuardMiddleware</code>, 15-vector injection/exfiltration suite, FinOps Threshold Playbook &amp; email setup support</td>
+          <td>4 production JSON policy profiles, drop-in sync/async <code>MCPToolGuardMiddleware</code>, 15-vector injection/exfiltration suite, PII/secret redactor, Claude/Cursor MCP templates, FinOps Playbook &amp; email support</td>
           <td>Direct PayPal checkout + ZIP archive delivery</td>
         </tr>
       </tbody>

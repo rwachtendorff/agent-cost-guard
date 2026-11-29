@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .guard import GuardConfig, GuardError, SessionGuard
+from .mcp_proxy import run_mcp_stdio_proxy
 from .report_html import generate_html_report, load_jsonl_records
 
 
@@ -60,6 +61,27 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp_proxy(args: argparse.Namespace) -> int:
+    cmd = list(args.command)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        print("Error: provide target MCP server command after '--'", file=sys.stderr)
+        return 2
+    blocked = tuple(t.strip() for t in (args.blocked_tools or "").split(",") if t.strip())
+    guard = SessionGuard(
+        session_id=args.session_id,
+        config=GuardConfig(
+            max_steps=args.max_steps,
+            repeat_tool_threshold=args.repeat_limit,
+            oscillation_window=args.oscillation_window,
+            blocked_tools=blocked,
+            jsonl_log_path=args.log,
+        ),
+    )
+    return run_mcp_stdio_proxy(cmd, guard=guard)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cost-guard")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -73,6 +95,16 @@ def main(argv: list[str] | None = None) -> int:
     p_rep.add_argument("jsonl", help="Path to JSONL trace file")
     p_rep.add_argument("--out", default="agent_audit_report.html", help="Output HTML path")
     p_rep.set_defaults(func=_cmd_report)
+
+    p_mcp = sub.add_parser("mcp-proxy", help="Wrap any stdio MCP server with loop & policy circuit breakers")
+    p_mcp.add_argument("--session-id", default="mcp-stdio-session")
+    p_mcp.add_argument("--max-steps", type=int, default=40)
+    p_mcp.add_argument("--repeat-limit", type=int, default=3)
+    p_mcp.add_argument("--oscillation-window", type=int, default=6)
+    p_mcp.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_mcp.add_argument("--log", default=None, help="Optional JSONL audit log path")
+    p_mcp.add_argument("command", nargs=argparse.REMAINDER, help="Target MCP server command after '--'")
+    p_mcp.set_defaults(func=_cmd_mcp_proxy)
 
     args = parser.parse_args(argv)
     return args.func(args)

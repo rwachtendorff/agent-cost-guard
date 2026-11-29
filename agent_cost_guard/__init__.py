@@ -10,6 +10,7 @@ from .guard import (
     SessionGuard,
     StepRecord,
 )
+from .mcp_proxy import MCPStdioProxy, run_mcp_stdio_proxy
 from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, register_model_pricing
 from .report_html import generate_html_report
 
@@ -21,6 +22,7 @@ __all__ = [
     "GuardConfig",
     "GuardError",
     "LoopDetectedError",
+    "MCPStdioProxy",
     "MODEL_PRICING_PER_1M",
     "PolicyViolationError",
     "SessionGuard",
@@ -30,4 +32,5 @@ __all__ = [
     "extract_usage_from_response",
     "generate_html_report",
     "register_model_pricing",
+    "run_mcp_stdio_proxy",
 ]
