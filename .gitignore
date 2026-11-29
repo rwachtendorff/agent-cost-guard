@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 build/
+*.egg-info/
 dist/agent-cost-guard-pro-v0.1.0.zip
 traces/
 *.jsonl
@@ -9,6 +10,5 @@ traces/
 !docs/index.html
 .DS_Store
 .git/
-.github/
 KOFI_LISTING.md
 LAUNCH_ARTICLE.md
