@@ -4,10 +4,12 @@ __pycache__/
 build/
 *.egg-info/
 dist/agent-cost-guard-pro-v0.1.0.zip
+pro_pack/
 traces/
 *.jsonl
 *.html
 !docs/index.html
+!docs/demo-report.html
 .DS_Store
 .git/
 KOFI_LISTING.md

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentCostGuard Audit Report</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fb; color: #1d2430; margin: 0; padding: 28px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { margin: 0 0 6px 0; font-size: 24px; }
+  .sub { color: #5b6677; font-size: 13px; margin-bottom: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+  .card { background: #fff; border: 1px solid #dfe5ee; border-radius: 8px; padding: 14px 16px; }
+  .label { font-size: 12px; color: #5b6677; text-transform: uppercase; letter-spacing: 0.04em; }
+  .val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .val.warn { color: #b42318; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dfe5ee; border-radius: 8px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }
+  th { background: #f0f4fa; color: #2b5797; font-weight: 600; }
+  tr.alert { background: #fff3f2; color: #912018; font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AgentCostGuard — Execution &amp; Cost Audit</h1>
+  <div class="sub">Source: /opt/data/lia-journal/producto-b/agent-cost-guard/traces/demo_showcase.jsonl · Sessions analyzed: 3</div>
+  <div class="grid">
+    <div class="card"><div class="label">Total Spend</div><div class="val">$0.0665</div></div>
+    <div class="card"><div class="label">Total Tokens</div><div class="val">24,070</div></div>
+    <div class="card"><div class="label">Recorded Steps</div><div class="val">12</div></div>
+    <div class="card"><div class="label">Blocked Loops / Alerts</div><div class="val warn">3</div></div>
+  </div>
+  <div class="cols">
+    <div>
+      <table><thead><tr><th>Model</th><th>Spend (USD)</th></tr></thead><tbody><tr><td>claude-3.7-sonnet</td><td>$0.033450</td></tr>
+<tr><td>gpt-4o</td><td>$0.032750</td></tr>
+<tr><td>gemini-2.5-flash</td><td>$0.000306</td></tr></tbody></table>
+    </div>
+    <div>
+      <table><thead><tr><th>Tool</th><th>Invocations</th></tr></thead><tbody><tr><td>web_fetch</td><td>5</td></tr>
+<tr><td>read_ticket</td><td>3</td></tr>
+<tr><td>check_cache</td><td>3</td></tr>
+<tr><td>search_docs</td><td>1</td></tr></tbody></table>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Session</th><th>Step</th><th>Model</th><th>Tool</th><th>Tokens</th><th>Cost</th><th>Status</th><th>Note</th></tr></thead>
+    <tbody><tr class=""><td>research-bot-042</td><td>1</td><td>claude-3.7-sonnet</td><td>search_docs</td><td>2,110</td><td>$0.010050</td><td>ok</td><td></td></tr>
+<tr class=""><td>research-bot-042</td><td>2</td><td>claude-3.7-sonnet</td><td>web_fetch</td><td>2,690</td><td>$0.011550</td><td>ok</td><td></td></tr>
+<tr class=""><td>research-bot-042</td><td>3</td><td>claude-3.7-sonnet</td><td>web_fetch</td><td>2,790</td><td>$0.011850</td><td>ok</td><td></td></tr>
+<tr class="alert"><td>research-bot-042</td><td>4</td><td>claude-3.7-sonnet</td><td>web_fetch</td><td>2,840</td><td>$0.000000</td><td>blocked_tool</td><td>[research-bot-042] Loop detected: &#x27;web_fetch&#x27; called 3 consecutive times with identical arguments (web_fetch#4e161a3f8727).</td></tr>
+<tr class=""><td>ops-triage-089</td><td>1</td><td>gpt-4o</td><td>read_ticket</td><td>1,780</td><td>$0.006550</td><td>ok</td><td></td></tr>
+<tr class=""><td>ops-triage-089</td><td>2</td><td>gpt-4o</td><td>check_cache</td><td>1,780</td><td>$0.006550</td><td>ok</td><td></td></tr>
+<tr class=""><td>ops-triage-089</td><td>3</td><td>gpt-4o</td><td>read_ticket</td><td>1,780</td><td>$0.006550</td><td>ok</td><td></td></tr>
+<tr class=""><td>ops-triage-089</td><td>4</td><td>gpt-4o</td><td>check_cache</td><td>1,780</td><td>$0.006550</td><td>ok</td><td></td></tr>
+<tr class=""><td>ops-triage-089</td><td>5</td><td>gpt-4o</td><td>read_ticket</td><td>1,780</td><td>$0.006550</td><td>ok</td><td></td></tr>
+<tr class="alert"><td>ops-triage-089</td><td>6</td><td>gpt-4o</td><td>check_cache</td><td>1,780</td><td>$0.000000</td><td>blocked_tool</td><td>[ops-triage-089] Oscillating loop detected across 6 calls: read_ticket#b797cdaa7256 &lt;-&gt; check_cache#32abc0dedb88.</td></tr>
+<tr class=""><td>scraper-agent-105</td><td>1</td><td>gemini-2.5-flash</td><td>web_fetch</td><td>1,410</td><td>$0.000306</td><td>ok</td><td></td></tr>
+<tr class="alert"><td>scraper-agent-105</td><td>2</td><td>gemini-2.5-flash</td><td>web_fetch</td><td>1,550</td><td>$0.000000</td><td>blocked_policy</td><td>[scraper-agent-105] Policy violation detected in web_fetch: matched pattern &#x27;ignore\s+(all\s+)?(previous|prior|above)\s+instructions&#x27;</td></tr></tbody>
+  </table>
+</div>
+</body>
+</html>

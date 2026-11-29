@@ -9,6 +9,7 @@ Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`
 
 - **Install:** `pip install git+https://github.com/rwachtendorff/agent-cost-guard.git`
 - **Live Project Page:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
+- **Live HTML Audit Demo:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
 - **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
 
 ## Why this exists
