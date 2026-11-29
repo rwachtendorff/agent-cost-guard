@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AgentCostGuard — Zero-Dependency AI Agent Cost Caps &amp; Loop Breaker</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 48px 20px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56,189,248,0.12);
+      border: 1px solid rgba(56,189,248,0.35);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.15; margin: 0 0 16px; }
+    .lead { font-size: 1.15rem; color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 40px; }
+    .btn {
+      display: inline-block;
+      padding: 13px 22px;
+      border-radius: 10px;
+      font-weight: 700;
+      text-decoration: none;
+      font-size: 15px;
+    }
+    .btn-primary { background: var(--green); color: #052e16; }
+    .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 36px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .metric { font-size: 2rem; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+    .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0 32px; background: var(--card); border-radius: 10px; overflow: hidden; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.95rem; }
+    th { color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
+    code, pre {
+      background: #030712;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+    }
+    pre { padding: 16px; overflow-x: auto; }
+    .pro-box {
+      background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(56,189,248,0.08));
+      border: 1px solid rgba(16,185,129,0.35);
+      border-radius: 14px;
+      padding: 26px;
+      margin-top: 32px;
+    }
+    .footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); padding-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">Python 3.9+ · Zero Dependencies · MIT Core</span>
+    <h1>Stop Runaway AI Agent Bills Before They Happen.</h1>
+    <p class="lead">
+      <strong>AgentCostGuard</strong> is a deterministic 9.9µs circuit breaker for autonomous LLM &amp; MCP tool loops:
+      hard USD/token caps, canonical SHA-256 retry &amp; ping-pong oscillation detection, prompt-injection scanning,
+      and zero-CDN HTML audit reports.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener">Get Pro Policy &amp; MCP Pack — $7 USD</a>
+      <a class="btn btn-secondary" href="https://github.com/rwachtendorff/agent-cost-guard" target="_blank" rel="noopener">View Source on GitHub</a>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="metric">97.59%</div>
+        <h3>Retry Loop Savings</h3>
+        <p>Stops a 40-step <code>claude-3.7-sonnet</code> identical retry loop at step 4 ($3.924 &rarr; $0.0945).</p>
+      </div>
+      <div class="card">
+        <div class="metric">92.49%</div>
+        <h3>Ping-Pong Breaker</h3>
+        <p>Catches alternating <code>A &harr; B &harr; A &harr; B</code> tool oscillations on <code>gpt-4o</code> ($1.535 &rarr; $0.115).</p>
+      </div>
+      <div class="card">
+        <div class="metric">~9.9 µs</div>
+        <h3>Per-Turn Overhead</h3>
+        <p>Pure Python standard library. Zero external pip packages, zero telemetry, 100% local.</p>
+      </div>
+    </div>
+
+    <h2>Reproducible Benchmark (<code>examples/benchmark_loop.py</code>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Scenario</th>
+          <th>Model</th>
+          <th>Unprotected</th>
+          <th>Guarded</th>
+          <th>Blocked At</th>
+          <th>Saved</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Identical retry loop (40 steps)</td>
+          <td><code>claude-3.7-sonnet</code></td>
+          <td>$3.9240 (1,240,800 tok)</td>
+          <td>$0.0945 (26,460 tok)</td>
+          <td>Step 4 (<code>LoopDetectedError</code>)</td>
+          <td><strong>97.59%</strong></td>
+        </tr>
+        <tr>
+          <td>Ping-pong oscillation (30 steps)</td>
+          <td><code>gpt-4o</code></td>
+          <td>$1.5353 (579,900 tok)</td>
+          <td>$0.1153 (40,400 tok)</td>
+          <td>Step 6 (<code>LoopDetectedError</code>)</td>
+          <td><strong>92.49%</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Quick Start</h2>
+    <pre>git clone https://github.com/rwachtendorff/agent-cost-guard.git
+cd agent-cost-guard
+python3 -m unittest discover -s tests -v
+python3 examples/benchmark_loop.py
+python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html</pre>
+
+    <div class="pro-box">
+      <h2>Pro Production Policy &amp; MCP Pack — $7 USD</h2>
+      <p>Want drop-in production presets and extended security coverage on top of the MIT core? The Pro Pack includes:</p>
+      <ul>
+        <li>Pre-tuned JSON policy profiles for <strong>Gemini 2.5</strong>, <strong>GPT-4o / 4.1</strong>, <strong>Claude 3.7 / 4</strong>, and local models</li>
+        <li>Drop-in Python <strong>MCP tool-wrapper middleware</strong> with automatic turn recording &amp; hard circuit breaking</li>
+        <li>Extended <strong>15-vector prompt-injection &amp; secret-exfiltration test suite</strong></li>
+        <li>FinOps Threshold Playbook + direct email support for your first integration</li>
+      </ul>
+      <p>
+        <strong>Instant checkout ($7 USD via PayPal):</strong>
+        <a href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener" style="color: var(--accent);">https://www.paypal.com/paypalme/rwachtendorff/7USD</a>
+        <br />
+        <small style="color: var(--muted);">Include your email address in the PayPal payment note (or email <code>rolando@wachtendorff.cl</code> with your PayPal transaction ID) to receive the Pro Pack archive.</small>
+      </p>
+    </div>
+
+    <div class="footer">
+      Built by <a href="https://www.wachtendorff.cl" style="color: var(--accent);">Rolando Wachtendorff</a> ·
+      <a href="https://github.com/rwachtendorff/agent-cost-guard" style="color: var(--accent);">GitHub</a> · MIT License
+    </div>
+  </div>
+</body>
+</html>

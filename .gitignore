@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/agent-cost-guard-pro-v0.1.0.zip
+traces/
+*.jsonl
+*.html
+!docs/index.html
+.DS_Store
+.git/
+.github/
+KOFI_LISTING.md
+LAUNCH_ARTICLE.md

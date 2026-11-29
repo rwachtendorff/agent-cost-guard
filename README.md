@@ -1,0 +1,89 @@
+# AgentCostGuard (`agent-cost-guard`)
+
+**Zero-dependency Python circuit breaker for autonomous AI agents & MCP tool loops.**
+
+Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
+
+- **Project Page:** https://rwachtendorff.github.io/agent-cost-guard/
+- **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
+
+## Why this exists
+Most agent frameworks make it easy to start a tool loop, and surprisingly easy to wake up to a $40–$200 surprise bill because an agent retried the same failing call 35 times.
+
+`agent-cost-guard` runs purely on Python 3.9+ standard library (zero external dependencies, zero telemetry, 100% local) and gives you:
+
+- **Hard USD & Token Caps (`BudgetExceededError`)** across Gemini, OpenAI, Anthropic, or custom/local models.
+- **Tool Loop & Oscillation Detection (`LoopDetectedError`)** using canonical SHA-256 argument hashing + sliding-window ping-pong detection.
+- **Tool & Untrusted-Text Guardrails (`PolicyViolationError`)** to block forbidden tools or prompt-injection attempts inside scraped content.
+- **Structured JSONL Trace + Standalone HTML Audit Report** (`agent-cost-guard report trace.jsonl`).
+
+## Measured Benchmark (`examples/benchmark_loop.py`)
+
+| Scenario | Model | Unprotected Cost | Guarded Cost | Blocked At | Cost Reduction |
+|---|---|---:|---:|---:|---:|
+| Identical retry loop (40 steps) | `claude-3.7-sonnet` | $3.9240 (1,240,800 tok) | $0.0945 (26,460 tok) | Step 4 (`LoopDetectedError`) | **97.59%** |
+| Ping-pong oscillation `A <-> B` (30 steps) | `gpt-4o` | $1.5353 (579,900 tok) | $0.1153 (40,400 tok) | Step 6 (`LoopDetectedError`) | **92.49%** |
+
+Measured overhead across 1,000 turns: **~9.9 µs per turn**.
+
+## Quick Start
+
+```python
+from agent_cost_guard import GuardConfig, GuardError, SessionGuard
+
+guard = SessionGuard(
+    session_id="research-run-01",
+    config=GuardConfig(
+        max_cost_usd=0.50,
+        max_total_tokens=120_000,
+        max_steps=25,
+        repeat_tool_threshold=3,
+        oscillation_window=6,
+        blocked_tools=("drop_database",),
+        jsonl_log_path="traces/agent_run.jsonl",
+    ),
+)
+
+try:
+    for step in guard.guard_loop():
+        # Call your LLM + tool here, then record the turn:
+        guard.record_turn(
+            model="gemini-2.5-flash",
+            input_tokens=1400,
+            output_tokens=320,
+            tool_name="web_fetch",
+            tool_args={"url": "https://example.com"},
+            untrusted_text="clean page output",
+        )
+        break
+except GuardError as exc:
+    print("Circuit breaker triggered:", exc)
+
+print(guard.summary())
+```
+
+## CLI Demo, Benchmark & HTML Report
+
+```bash
+python3 examples/benchmark_loop.py
+python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html
+python3 -m agent_cost_guard.cli report demo_trace.jsonl --out audit.html
+```
+
+## Running Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Pro Production Policy & MCP Pack ($7 USD)
+
+The core library above is MIT-licensed and free forever. If you want production-ready presets and plug-and-play integration assets:
+
+- **Pre-tuned JSON policy profiles** (`Gemini 2.5`, `GPT-4o/4.1`, `Claude 3.7/4`, local Ollama)
+- **Drop-in MCP tool-wrapper middleware** (`mcp_wrapper_middleware.py`) with automatic turn accounting
+- **Extended 15-vector prompt-injection & secret-exfiltration test suite**
+- **FinOps Threshold Playbook** + direct email integration support
+
+**Get it here ($7 USD via PayPal):** https://www.paypal.com/paypalme/rwachtendorff/7USD  
+*(Include your email in the PayPal note — or send your transaction ID to `rolando@wachtendorff.cl` — to receive the Pro Pack archive.)*

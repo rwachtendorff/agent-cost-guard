@@ -1,0 +1,30 @@
+"""agent_cost_guard: Zero-dependency cost caps, loop detection, and tool guardrails for AI agents."""
+
+from .guard import (
+    BudgetExceededError,
+    GuardConfig,
+    GuardError,
+    LoopDetectedError,
+    PolicyViolationError,
+    SessionGuard,
+    StepRecord,
+)
+from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, register_model_pricing
+from .report_html import generate_html_report
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "BudgetExceededError",
+    "GuardConfig",
+    "GuardError",
+    "LoopDetectedError",
+    "MODEL_PRICING_PER_1M",
+    "PolicyViolationError",
+    "SessionGuard",
+    "StepRecord",
+    "__version__",
+    "estimate_cost_usd",
+    "generate_html_report",
+    "register_model_pricing",
+]

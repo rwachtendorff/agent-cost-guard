@@ -1,0 +1,82 @@
+"""CLI entrypoint for agent-cost-guard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .guard import GuardConfig, GuardError, SessionGuard
+from .report_html import generate_html_report, load_jsonl_records
+
+
+def _cmd_demo(args: argparse.Namespace) -> int:
+    log_path = Path(args.log)
+    if log_path.exists():
+        log_path.unlink()
+    guard = SessionGuard(
+        session_id="demo-agent-run",
+        config=GuardConfig(
+            max_cost_usd=0.05,
+            max_steps=15,
+            repeat_tool_threshold=3,
+            jsonl_log_path=str(log_path),
+        ),
+    )
+    turns = [
+        ("gemini-2.5-flash", 1200, 350, "search_docs", {"q": "gcp cloud run pricing"}),
+        ("gemini-2.5-flash", 1800, 420, "fetch_url", {"url": "https://example.com/pricing"}),
+        ("gemini-2.5-flash", 2100, 180, "fetch_url", {"url": "https://example.com/pricing"}),
+        ("gemini-2.5-flash", 2300, 190, "fetch_url", {"url": "https://example.com/pricing"}),
+    ]
+    blocked_reason = None
+    for model, tin, tout, tool, targs in turns:
+        try:
+            guard.record_turn(model, tin, tout, tool_name=tool, tool_args=targs)
+        except GuardError as exc:
+            blocked_reason = str(exc)
+            break
+
+    report_path = generate_html_report(log_path, args.html)
+    print(
+        json.dumps(
+            {
+                "summary": guard.summary(),
+                "blocked_reason": blocked_reason,
+                "log_path": str(log_path),
+                "html_report": str(report_path),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    out = generate_html_report(args.jsonl, args.out)
+    records = load_jsonl_records(args.jsonl)
+    print(f"Generated {out} ({len(records)} records).")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="agent-cost-guard")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_demo = sub.add_parser("demo", help="Run a simulated loop-blocking demo and build HTML report")
+    p_demo.add_argument("--log", default="demo_trace.jsonl")
+    p_demo.add_argument("--html", default="demo_report.html")
+    p_demo.set_defaults(func=_cmd_demo)
+
+    p_rep = sub.add_parser("report", help="Generate standalone HTML audit report from JSONL trace")
+    p_rep.add_argument("jsonl", help="Path to JSONL trace file")
+    p_rep.add_argument("--out", default="agent_audit_report.html", help="Output HTML path")
+    p_rep.set_defaults(func=_cmd_report)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
