@@ -3,8 +3,75 @@
 from __future__ import annotations
 
 import copy
+import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+
+def discover_mcp_config_paths(
+    home_dir: Optional[Path] = None,
+    cwd: Optional[Path] = None,
+) -> List[Path]:
+    """Return existing MCP client config JSON files across Claude, Cursor, Windsurf, and VS Code."""
+    home = (home_dir or Path.home()).expanduser()
+    work = (cwd or Path.cwd()).expanduser()
+    candidates: List[Path] = [
+        home / ".cursor" / "mcp.json",
+        home / ".codeium" / "windsurf" / "mcp_config.json",
+        home / ".claude.json",
+        home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json",
+        home / ".config" / "Claude" / "claude_desktop_config.json",
+        work / ".mcp.json",
+        work / ".vscode" / "mcp.json",
+    ]
+    appdata = os.environ.get("APPDATA")
+    if appdata and home_dir is None:
+        candidates.append(Path(appdata) / "Claude" / "claude_desktop_config.json")
+
+    found: List[Path] = []
+    seen = set()
+    for p in candidates:
+        resolved = p.resolve() if p.exists() else p
+        if p.exists() and p.is_file() and str(resolved) not in seen:
+            seen.add(str(resolved))
+            found.append(p)
+    return found
+
+
+def audit_mcp_servers_config(config_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Classify servers under ``mcpServers`` into protected, unprotected_stdio, remote, and invalid."""
+    servers = config_data.get("mcpServers")
+    if not isinstance(servers, dict):
+        raise ValueError("Config JSON must contain an object at 'mcpServers'.")
+
+    protected: List[str] = []
+    unprotected_stdio: List[str] = []
+    remote: List[str] = []
+    invalid: List[str] = []
+
+    for name, entry in servers.items():
+        if not isinstance(entry, dict):
+            invalid.append(name)
+            continue
+        cmd = entry.get("command")
+        if isinstance(cmd, str) and cmd:
+            args = entry.get("args") or []
+            if isinstance(args, list) and _is_already_wrapped(cmd, args):
+                protected.append(name)
+            else:
+                unprotected_stdio.append(name)
+        elif isinstance(entry.get("url"), str) and entry.get("url"):
+            remote.append(name)
+        else:
+            invalid.append(name)
+
+    return {
+        "total": len(servers),
+        "protected": protected,
+        "unprotected_stdio": unprotected_stdio,
+        "remote": remote,
+        "invalid": invalid,
+    }
 
 
 def _is_already_wrapped(command: str, args: List[Any]) -> bool:

@@ -7,9 +7,14 @@ import json
 import sys
 from pathlib import Path
 
-from .config_wrap import wrap_mcp_servers_config
+from .config_wrap import (
+    audit_mcp_servers_config,
+    discover_mcp_config_paths,
+    wrap_mcp_servers_config,
+)
 from .guard import GuardConfig, GuardError, SessionGuard
 from .mcp_proxy import run_mcp_stdio_proxy
+from .mcp_server import run_mcp_server
 from .report_html import generate_html_report, load_jsonl_records
 
 
@@ -83,30 +88,83 @@ def _cmd_mcp_proxy(args: argparse.Namespace) -> int:
     return run_mcp_stdio_proxy(cmd, guard=guard)
 
 
+def _cmd_mcp_server(_args: argparse.Namespace) -> int:
+    return run_mcp_server()
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    targets = [Path(p).expanduser() for p in args.configs] if args.configs else discover_mcp_config_paths()
+    if not targets:
+        payload = {"configs": [], "unprotected_count": 0}
+        if args.json:
+            print(json.dumps(payload, indent=2))
+        else:
+            print("No MCP client config files discovered.")
+        return 0
+
+    reports = []
+    unprotected_total = 0
+    for path in targets:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            summary = audit_mcp_servers_config(data)
+            unprotected_total += len(summary["unprotected_stdio"])
+            reports.append({"path": str(path), **summary})
+        except Exception as exc:
+            reports.append({"path": str(path), "error": str(exc)})
+
+    if args.json:
+        print(json.dumps({"configs": reports, "unprotected_count": unprotected_total}, indent=2))
+    else:
+        for rep in reports:
+            if "error" in rep:
+                print(f"{rep['path']}: skipped ({rep['error']})")
+            else:
+                print(
+                    f"{rep['path']}: total={rep['total']} protected={len(rep['protected'])} "
+                    f"unprotected_stdio={rep['unprotected_stdio']} remote={len(rep['remote'])}"
+                )
+    return 0
+
+
 def _cmd_wrap_config(args: argparse.Namespace) -> int:
-    cfg_path = Path(args.config).expanduser()
-    data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    if args.discover:
+        targets = discover_mcp_config_paths()
+    elif args.config:
+        targets = [Path(args.config).expanduser()]
+    else:
+        print("Error: provide a config path or pass --discover", file=sys.stderr)
+        return 2
+
+    if not targets:
+        print("No MCP config files found to wrap.")
+        return 0
+
     blocked = [t.strip() for t in (args.blocked_tools or "").split(",") if t.strip()]
     servers = [s.strip() for s in (args.servers or "").split(",") if s.strip()] or None
-    updated, wrapped, skipped = wrap_mcp_servers_config(
-        data,
-        guard_command=args.guard_command,
-        repeat_limit=args.repeat_limit,
-        max_steps=args.max_steps,
-        oscillation_window=args.oscillation_window,
-        blocked_tools=blocked,
-        log_dir=args.log_dir,
-        server_names=servers,
-    )
-    rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
-    if args.write:
-        if args.backup:
-            bak_path = cfg_path.with_suffix(cfg_path.suffix + ".bak")
-            bak_path.write_text(cfg_path.read_text(encoding="utf-8"), encoding="utf-8")
-        cfg_path.write_text(rendered, encoding="utf-8")
-        print(f"Updated {cfg_path} (wrapped={wrapped}, skipped={skipped}).")
-    else:
-        sys.stdout.write(rendered)
+    for cfg_path in targets:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        updated, wrapped, skipped = wrap_mcp_servers_config(
+            data,
+            guard_command=args.guard_command,
+            repeat_limit=args.repeat_limit,
+            max_steps=args.max_steps,
+            oscillation_window=args.oscillation_window,
+            blocked_tools=blocked,
+            log_dir=args.log_dir,
+            server_names=servers,
+        )
+        rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
+        if args.write:
+            if args.backup:
+                bak_path = cfg_path.with_suffix(cfg_path.suffix + ".bak")
+                bak_path.write_text(cfg_path.read_text(encoding="utf-8"), encoding="utf-8")
+            cfg_path.write_text(rendered, encoding="utf-8")
+            print(f"Updated {cfg_path} (wrapped={wrapped}, skipped={skipped}).")
+        else:
+            if len(targets) > 1:
+                print(f"# --- {cfg_path} ---")
+            sys.stdout.write(rendered)
     return 0
 
 
@@ -134,11 +192,26 @@ def main(argv: list[str] | None = None) -> int:
     p_mcp.add_argument("command", nargs=argparse.REMAINDER, help="Target MCP server command after '--'")
     p_mcp.set_defaults(func=_cmd_mcp_proxy)
 
+    p_srv = sub.add_parser(
+        "mcp-server",
+        help="Run native MCP stdio server exposing cost estimation, prompt scan, config audit, and trace tools",
+    )
+    p_srv.set_defaults(func=_cmd_mcp_server)
+
+    p_aud = sub.add_parser(
+        "audit",
+        help="Discover or inspect MCP client configs for unprotected stdio servers",
+    )
+    p_aud.add_argument("configs", nargs="*", help="Optional config paths (defaults to auto-discovery)")
+    p_aud.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    p_aud.set_defaults(func=_cmd_audit)
+
     p_wrap = sub.add_parser(
         "wrap-config",
         help="Wrap stdio mcpServers in Claude Desktop / Cursor / Windsurf JSON config with mcp-proxy",
     )
-    p_wrap.add_argument("config", help="Path to claude_desktop_config.json or mcp.json")
+    p_wrap.add_argument("config", nargs="?", help="Path to claude_desktop_config.json or mcp.json")
+    p_wrap.add_argument("--discover", action="store_true", help="Auto-discover Claude/Cursor/Windsurf/VS Code MCP configs")
     p_wrap.add_argument("--guard-command", default="agent-cost-guard")
     p_wrap.add_argument("--max-steps", type=int, default=40)
     p_wrap.add_argument("--repeat-limit", type=int, default=3)

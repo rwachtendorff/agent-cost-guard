@@ -12,7 +12,9 @@
 ```bash
 pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
-agent-cost-guard wrap-config ~/.cursor/mcp.json --repeat-limit 3 --log-dir ./mcp_traces
+agent-cost-guard audit
+agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces
+agent-cost-guard mcp-server
 agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
 ```
 

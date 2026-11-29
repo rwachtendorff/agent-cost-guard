@@ -21,6 +21,8 @@ Most agent frameworks make it easy to start a tool loop, and surprisingly easy t
 - **Hard USD & Token Caps (`BudgetExceededError`)** across Gemini, OpenAI, Anthropic, or custom/local models.
 - **Tool Loop & Oscillation Detection (`LoopDetectedError`)** using canonical SHA-256 argument hashing + sliding-window ping-pong detection.
 - **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`)** to wrap any Claude Desktop, Cursor, Windsurf, or Hermes stdio MCP server without changing server code.
+- **Native MCP Server (`agent-cost-guard mcp-server`)** exposing `estimate_llm_cost`, `scan_prompt_injection`, `audit_mcp_config`, and `summarize_jsonl_trace` over JSON-RPC 2.0 stdio.
+- **Auto-Discovery Audit & Wrapper (`audit` / `wrap-config --discover`)** to scan and protect existing Claude, Cursor, Windsurf, and VS Code MCP configs.
 - **Tool & Untrusted-Text Guardrails (`PolicyViolationError`)** to block forbidden tools or prompt-injection attempts inside scraped content.
 - **Structured JSONL Trace + Standalone HTML Audit Report** (`agent-cost-guard report trace.jsonl`).
 
@@ -88,8 +90,12 @@ guard.record_llm_response(
 # Wrap ANY stdio MCP server (Claude Desktop, Cursor, Windsurf, Hermes):
 agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
 
-# Or auto-wrap all stdio servers in an existing claude_desktop_config.json / mcp.json (dry-run or --write):
-agent-cost-guard wrap-config ~/.cursor/mcp.json --repeat-limit 3 --log-dir ./mcp_traces
+# Run AgentCostGuard's own native MCP stdio server (4 diagnostic & FinOps tools):
+agent-cost-guard mcp-server
+
+# Discover & audit existing Claude / Cursor / Windsurf / VS Code MCP configs:
+agent-cost-guard audit
+agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces
 
 python3 examples/benchmark_loop.py
 python3 examples/mcp_and_llm_quickstart.py
