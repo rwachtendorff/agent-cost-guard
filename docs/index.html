@@ -148,11 +148,38 @@
     <pre>pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 
-# Or clone and run the reproducible benchmark + tests:
+# Or clone and run the reproducible benchmark + MCP quickstart + tests:
 git clone https://github.com/rwachtendorff/agent-cost-guard.git
 cd agent-cost-guard
 python3 -m unittest discover -s tests -v
-python3 examples/benchmark_loop.py</pre>
+python3 examples/benchmark_loop.py
+python3 examples/mcp_and_llm_quickstart.py</pre>
+
+    <h2 id="pricing">Pricing &amp; Editions</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Edition</th>
+          <th>Price</th>
+          <th>Included</th>
+          <th>License / Delivery</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>MIT Core</strong></td>
+          <td><strong>$0 (Free forever)</strong></td>
+          <td><code>SessionGuard</code>, pricing catalog, canonical SHA-256 loop/oscillation breaker, prompt-injection scanner, CLI &amp; zero-CDN HTML reports</td>
+          <td>MIT open source via GitHub / <code>pip install</code></td>
+        </tr>
+        <tr>
+          <td><strong>Pro Production Policy &amp; MCP Pack</strong></td>
+          <td><strong>$7 USD (one-time)</strong></td>
+          <td>4 production JSON policy profiles, drop-in sync/async <code>MCPToolGuardMiddleware</code>, 15-vector injection/exfiltration suite, FinOps Threshold Playbook &amp; email setup support</td>
+          <td>Direct PayPal checkout + ZIP archive delivery</td>
+        </tr>
+      </tbody>
+    </table>
 
     <div class="pro-box">
       <h2>Pro Production Policy &amp; MCP Pack — $7 USD</h2>

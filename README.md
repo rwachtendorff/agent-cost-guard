@@ -71,6 +71,7 @@ print(guard.summary())
 
 ```bash
 python3 examples/benchmark_loop.py
+python3 examples/mcp_and_llm_quickstart.py
 python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html
 python3 -m agent_cost_guard.cli report demo_trace.jsonl --out audit.html
 ```
