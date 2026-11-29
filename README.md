@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
 
 **Zero-dependency Python circuit breaker for autonomous AI agents & MCP tool loops.**
 
@@ -65,6 +66,19 @@ except GuardError as exc:
     print("Circuit breaker triggered:", exc)
 
 print(guard.summary())
+```
+
+### Zero-Dep SDK Response Adapter (OpenAI / Anthropic / Gemini)
+Pass raw SDK response objects or API JSON dicts directly to `record_llm_response()`—no extra dependencies required:
+
+```python
+# Works out of the box with OpenAI, Anthropic, or Google Gemini SDK responses:
+guard.record_llm_response(
+    response,
+    model="gemini-2.5-flash",  # optional if response.model is present
+    tool_name="web_fetch",
+    tool_args={"url": "https://example.com"},
+)
 ```
 
 ## CLI Demo, Benchmark & HTML Report

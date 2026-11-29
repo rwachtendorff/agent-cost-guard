@@ -13,6 +13,7 @@ from agent_cost_guard import (
     PolicyViolationError,
     SessionGuard,
     estimate_cost_usd,
+    extract_usage_from_response,
     generate_html_report,
     register_model_pricing,
 )
@@ -74,6 +75,58 @@ class TestAgentCostGuard(unittest.TestCase):
             content = out.read_text(encoding="utf-8")
             self.assertIn("AgentCostGuard", content)
             self.assertIn("blocked_tool", content)
+
+    def test_sdk_response_adapters_zero_dep(self) -> None:
+        # 1. OpenAI Chat Completions dict
+        oai = {
+            "model": "gpt-4o",
+            "usage": {
+                "prompt_tokens": 1000,
+                "completion_tokens": 200,
+                "prompt_tokens_details": {"cached_tokens": 400},
+            },
+        }
+        # 2. Anthropic Messages object-like
+        ant = type(
+            "AnthropicMsg",
+            (),
+            {
+                "model": "claude-3.7-sonnet",
+                "usage": type(
+                    "Usage",
+                    (),
+                    {"input_tokens": 2000, "output_tokens": 300, "cache_read_input_tokens": 500},
+                )(),
+            },
+        )()
+        # 3. Google Gemini GenerateContentResponse object-like
+        gem = type(
+            "GeminiResp",
+            (),
+            {
+                "usage_metadata": type(
+                    "Meta",
+                    (),
+                    {"prompt_token_count": 3000, "candidates_token_count": 400, "cached_content_token_count": 1000},
+                )()
+            },
+        )()
+
+        self.assertEqual(extract_usage_from_response(oai).provider, "openai")
+        self.assertEqual(extract_usage_from_response(ant).provider, "anthropic")
+        self.assertEqual(extract_usage_from_response(gem, model="gemini-2.5-flash").provider, "gemini")
+
+        guard = SessionGuard("s-sdk", GuardConfig(max_cost_usd=1.0))
+        r1 = guard.record_llm_response(oai)
+        r2 = guard.record_llm_response(ant)
+        r3 = guard.record_llm_response(gem, model="gemini-2.5-flash")
+        self.assertGreater(r1.cost_usd, 0.0)
+        self.assertGreater(r2.cost_usd, 0.0)
+        self.assertGreater(r3.cost_usd, 0.0)
+        self.assertEqual(guard.summary()["steps"], 3)
+
+        with self.assertRaises(ValueError):
+            extract_usage_from_response({"no_usage": True})
 
 
 if __name__ == "__main__":

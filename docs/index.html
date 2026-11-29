@@ -148,6 +148,9 @@
     <pre>pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 
+# In Python (works directly with OpenAI, Anthropic, or Gemini response objects/dicts):
+# guard.record_llm_response(response, tool_name="web_fetch", tool_args={"url": url})
+
 # Or clone and run the reproducible benchmark + MCP quickstart + tests:
 git clone https://github.com/rwachtendorff/agent-cost-guard.git
 cd agent-cost-guard

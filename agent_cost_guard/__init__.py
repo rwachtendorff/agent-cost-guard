@@ -1,5 +1,6 @@
 """agent_cost_guard: Zero-dependency cost caps, loop detection, and tool guardrails for AI agents."""
 
+from .adapters import ExtractedUsage, extract_usage_from_response
 from .guard import (
     BudgetExceededError,
     GuardConfig,
@@ -16,6 +17,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "BudgetExceededError",
+    "ExtractedUsage",
     "GuardConfig",
     "GuardError",
     "LoopDetectedError",
@@ -25,6 +27,7 @@ __all__ = [
     "StepRecord",
     "__version__",
     "estimate_cost_usd",
+    "extract_usage_from_response",
     "generate_html_report",
     "register_model_pricing",
 ]

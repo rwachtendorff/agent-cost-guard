@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Tuple
 
+from .adapters import ExtractedUsage, extract_usage_from_response
 from .pricing import estimate_cost_usd
 
 
@@ -269,6 +270,28 @@ class SessionGuard:
         if error_to_raise is not None:
             raise error_to_raise
         return rec
+
+    def record_llm_response(
+        self,
+        response: Any,
+        model: Optional[str] = None,
+        tool_name: Optional[str] = None,
+        tool_args: Any = None,
+        explicit_cost_usd: Optional[float] = None,
+        untrusted_text: Optional[str] = None,
+    ) -> StepRecord:
+        """Record a raw OpenAI, Anthropic, or Gemini response object/dict using duck-typing."""
+        usage: ExtractedUsage = extract_usage_from_response(response, model=model)
+        return self.record_turn(
+            model=usage.model,
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cached_input_tokens=usage.cached_input_tokens,
+            tool_name=tool_name,
+            tool_args=tool_args,
+            explicit_cost_usd=explicit_cost_usd,
+            untrusted_text=untrusted_text,
+        )
 
     def summary(self) -> Dict[str, Any]:
         return {
