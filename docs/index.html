@@ -144,11 +144,14 @@
     </table>
 
     <h2>Quick Start</h2>
-    <pre>git clone https://github.com/rwachtendorff/agent-cost-guard.git
+    <pre>pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
+agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
+
+# Or clone and run the reproducible benchmark + tests:
+git clone https://github.com/rwachtendorff/agent-cost-guard.git
 cd agent-cost-guard
 python3 -m unittest discover -s tests -v
-python3 examples/benchmark_loop.py
-python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html</pre>
+python3 examples/benchmark_loop.py</pre>
 
     <div class="pro-box">
       <h2>Pro Production Policy &amp; MCP Pack — $7 USD</h2>
