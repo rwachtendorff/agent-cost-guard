@@ -21,6 +21,7 @@ from agent_cost_guard import (
     register_model_pricing,
     run_mcp_stdio_proxy,
 )
+from agent_cost_guard.cli import main as cli_main
 
 
 class TestAgentCostGuard(unittest.TestCase):
@@ -181,6 +182,26 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertIn("error", replies[5])
             self.assertEqual(replies[5]["error"]["data"]["guard"], "text_policy")
             self.assertTrue(log_file.exists())
+
+    def test_cli_demo_and_report_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "cli_trace.jsonl"
+            html_one = Path(tmp) / "cli_demo.html"
+            html_two = Path(tmp) / "cli_report.html"
+            buf = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = buf
+                rc1 = cli_main(["demo", "--log", str(log_file), "--html", str(html_one)])
+                rc2 = cli_main(["report", str(log_file), "--out", str(html_two)])
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(rc1, 0)
+            self.assertEqual(rc2, 0)
+            self.assertTrue(log_file.exists())
+            self.assertTrue(html_one.exists())
+            self.assertTrue(html_two.exists())
+            self.assertIn("AgentCostGuard", html_two.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
