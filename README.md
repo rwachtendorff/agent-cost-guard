@@ -4,7 +4,7 @@
 
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
-- **Live Project Page:** https://raw.githack.com/rwachtendorff/agent-cost-guard/main/docs/index.html
+- **Live Project Page:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
 
 ## Why this exists
