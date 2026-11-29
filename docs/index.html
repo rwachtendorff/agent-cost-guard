@@ -151,6 +151,9 @@ agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 # Wrap any Claude Desktop / Cursor / Windsurf stdio MCP server in 1 line:
 agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
 
+# Or auto-wrap an existing claude_desktop_config.json / mcp.json (dry-run by default, add --write to save):
+agent-cost-guard wrap-config ~/.cursor/mcp.json --repeat-limit 3 --log-dir ./mcp_traces
+
 # In Python (works directly with OpenAI, Anthropic, or Gemini response objects/dicts):
 # guard.record_llm_response(response, tool_name="web_fetch", tool_args={"url": url})
 

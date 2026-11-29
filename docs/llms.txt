@@ -1,0 +1,30 @@
+# AgentCostGuard (`agent-cost-guard`)
+
+> Zero-dependency Python 3.9+ circuit breaker and MCP STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
+
+- Repository: https://github.com/rwachtendorff/agent-cost-guard
+- Live Landing Page: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
+- Live HTML Audit Demo: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
+- License: MIT Core ($0 forever)
+
+## Install & Quick Commands
+
+```bash
+pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
+agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
+agent-cost-guard wrap-config ~/.cursor/mcp.json --repeat-limit 3 --log-dir ./mcp_traces
+agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
+```
+
+## Measured Benchmarks
+
+- Identical retry loop (40 steps, `claude-3.7-sonnet`): $3.9240 -> $0.0945 (97.59% saved, blocked at step 4)
+- Ping-pong oscillation `A <-> B` (30 steps, `gpt-4o`): $1.5353 -> $0.1153 (92.49% saved, blocked at step 6)
+- Measured per-turn overhead: ~9.9 microseconds (100% local Python stdlib)
+
+## Pro Production Policy & MCP Pack ($7 USD one-time)
+
+Includes 4 pre-tuned JSON model policy profiles (`gemini_2_5_prod`, `gpt_4o_4_1_prod`, `claude_3_7_4_prod`, `local_ollama_prod`), sync/async `MCPToolGuardMiddleware`, 15-vector injection/exfiltration suite, PII/secret redactor (`redact_secrets`), Claude/Cursor/Windsurf config templates, and FinOps Playbook.
+
+- Direct Checkout ($7 USD via PayPal): https://www.paypal.com/paypalme/rwachtendorff/7USD
+- Support & Delivery Contact: rolando@wachtendorff.cl

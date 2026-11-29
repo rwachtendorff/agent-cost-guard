@@ -1,6 +1,7 @@
 """agent_cost_guard: Zero-dependency cost caps, loop detection, and tool guardrails for AI agents."""
 
 from .adapters import ExtractedUsage, extract_usage_from_response
+from .config_wrap import wrap_mcp_servers_config
 from .guard import (
     BudgetExceededError,
     GuardConfig,
@@ -33,4 +34,5 @@ __all__ = [
     "generate_html_report",
     "register_model_pricing",
     "run_mcp_stdio_proxy",
+    "wrap_mcp_servers_config",
 ]

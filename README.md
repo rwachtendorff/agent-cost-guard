@@ -88,6 +88,9 @@ guard.record_llm_response(
 # Wrap ANY stdio MCP server (Claude Desktop, Cursor, Windsurf, Hermes):
 agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp.jsonl -- npx -y @modelcontextprotocol/server-filesystem .
 
+# Or auto-wrap all stdio servers in an existing claude_desktop_config.json / mcp.json (dry-run or --write):
+agent-cost-guard wrap-config ~/.cursor/mcp.json --repeat-limit 3 --log-dir ./mcp_traces
+
 python3 examples/benchmark_loop.py
 python3 examples/mcp_and_llm_quickstart.py
 python3 -m agent_cost_guard.cli demo --log demo_trace.jsonl --html demo_report.html

@@ -20,6 +20,7 @@ from agent_cost_guard import (
     generate_html_report,
     register_model_pricing,
     run_mcp_stdio_proxy,
+    wrap_mcp_servers_config,
 )
 from agent_cost_guard.cli import main as cli_main
 
@@ -202,6 +203,46 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertTrue(html_one.exists())
             self.assertTrue(html_two.exists())
             self.assertIn("AgentCostGuard", html_two.read_text(encoding="utf-8"))
+
+    def test_wrap_config_idempotent_and_cli_write(self) -> None:
+        sample = {
+            "mcpServers": {
+                "fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]},
+                "remote": {"url": "https://example.com/mcp"},
+            }
+        }
+        updated, wrapped, skipped = wrap_mcp_servers_config(
+            sample,
+            repeat_limit=4,
+            blocked_tools=["drop_table"],
+            log_dir="./logs",
+        )
+        self.assertEqual(wrapped, ["fs"])
+        self.assertEqual(skipped, ["remote"])
+        self.assertEqual(updated["mcpServers"]["fs"]["command"], "agent-cost-guard")
+        self.assertIn("--", updated["mcpServers"]["fs"]["args"])
+        self.assertEqual(updated["mcpServers"]["remote"], {"url": "https://example.com/mcp"})
+
+        # Second pass must be idempotent
+        updated_again, wrapped2, skipped2 = wrap_mcp_servers_config(updated)
+        self.assertEqual(wrapped2, [])
+        self.assertEqual(set(skipped2), {"fs", "remote"})
+        self.assertEqual(updated_again, updated)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_file = Path(tmp) / "mcp.json"
+            cfg_file.write_text(json.dumps(sample), encoding="utf-8")
+            buf = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = buf
+                rc = cli_main(["wrap-config", str(cfg_file), "--write", "--backup", "--repeat-limit", "3"])
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(rc, 0)
+            self.assertTrue(cfg_file.with_suffix(".json.bak").exists())
+            saved = json.loads(cfg_file.read_text(encoding="utf-8"))
+            self.assertEqual(saved["mcpServers"]["fs"]["command"], "agent-cost-guard")
 
 
 if __name__ == "__main__":
