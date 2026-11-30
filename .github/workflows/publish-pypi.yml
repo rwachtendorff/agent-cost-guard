@@ -29,8 +29,11 @@ jobs:
       - name: Build sdist and wheel
         run: |
           python -m pip install --upgrade pip build twine
-          python -m build
-          python -m twine check dist/*
+          rm -rf dist-pypi
+          python -m build --outdir dist-pypi
+          python -m twine check dist-pypi/*
 
       - name: Publish package to PyPI via Trusted Publisher (OIDC)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-pypi/
