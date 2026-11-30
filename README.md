@@ -3,6 +3,7 @@
 [![CI](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/agent-cost-guard.svg)](https://pypi.org/project/agent-cost-guard/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Glama MCP server](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard/badges/score.svg)](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard)
 [![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
 [![Listed on chen.media/mcp](https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg)](https://chen.media/mcp/github-rwachtendorff-agent-cost-guard)
 
