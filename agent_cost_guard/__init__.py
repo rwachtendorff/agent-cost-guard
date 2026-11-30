@@ -20,7 +20,7 @@ from .mcp_server import MCP_TOOLS, call_mcp_tool, handle_mcp_server_message, run
 from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, register_model_pricing
 from .report_html import generate_html_report
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "BudgetExceededError",

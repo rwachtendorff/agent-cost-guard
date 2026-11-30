@@ -9,7 +9,8 @@
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install:** `pip install git+https://github.com/rwachtendorff/agent-cost-guard.git`
-- **Live Project Page:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.2.0/agent-cost-guard-mcp-0.2.0.mcpb
+- **Live Project Page & Interactive Simulator:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - **Live HTML Audit Demo:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
 - **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
 

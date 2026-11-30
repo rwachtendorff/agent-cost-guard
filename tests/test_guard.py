@@ -313,6 +313,43 @@ class TestAgentCostGuard(unittest.TestCase):
             aud_json = json.loads(buf.getvalue())
             self.assertEqual(aud_json["unprotected_count"], 1)
 
+    def test_mcpb_bundle_and_stdio_entrypoint(self) -> None:
+        import subprocess
+        import zipfile
+        from scripts.build_mcpb import build_mcpb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mcpb_path = Path(tmp) / "agent-cost-guard-mcp-test.mcpb"
+            out_path, sha256 = build_mcpb(mcpb_path, version="0.2.0")
+            self.assertEqual(len(sha256), 64)
+            extract_dir = Path(tmp) / "extracted"
+            with zipfile.ZipFile(out_path, "r") as zf:
+                zf.extractall(extract_dir)
+            manifest = json.loads((extract_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["manifest_version"], "0.3")
+            self.assertEqual(manifest["version"], "0.2.0")
+            self.assertEqual(len(manifest["tools"]), 4)
+            self.assertTrue((extract_dir / "icon.png").exists())
+
+            payload = (
+                json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+                + "\n"
+                + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+                + "\n"
+            )
+            proc = subprocess.run(
+                [sys.executable, str(extract_dir / "server" / "main.py")],
+                input=payload,
+                text=True,
+                capture_output=True,
+                timeout=10,
+                check=True,
+            )
+            lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(lines[0]["result"]["serverInfo"]["version"], "0.2.0")
+            self.assertEqual(len(lines[1]["result"]["tools"]), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

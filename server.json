@@ -1,12 +1,22 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.rwachtendorff/agent-cost-guard",
   "title": "AgentCostGuard MCP Server & Circuit-Breaker Proxy",
-  "description": "Zero-dependency Python MCP server (cost estimation, prompt-injection scan, config audit, trace summary) plus STDIO circuit-breaker proxy for any MCP server.",
-  "version": "0.1.0",
+  "description": "Zero-dep MCP cost estimator, prompt-injection scanner, config auditor, and STDIO loop breaker.",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/rwachtendorff/agent-cost-guard",
     "source": "github"
   },
-  "websiteUrl": "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html"
+  "websiteUrl": "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.2.0/agent-cost-guard-mcp-0.2.0.mcpb",
+      "fileSha256": "cf465a1da4983f9a8f637e12859c1f4040c76b78b30a42ee3960fcfa9b233a4d",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
 }
