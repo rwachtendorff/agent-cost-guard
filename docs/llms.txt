@@ -1,11 +1,12 @@
-# AgentCostGuard (`agent-cost-guard` v0.4.0)
+# AgentCostGuard (`agent-cost-guard` v0.5.0)
 
-> Zero-dependency Python 3.9+ circuit breaker, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse`), retrospective session auditor (`scan-sessions`), native MCP server (`.mcpb` + `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
+> Zero-dependency Python 3.9+ circuit breaker, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse` with live `--max-usd` session spend enforcement), retrospective session auditor (`scan-sessions`), native MCP server (`.mcpb` + GHCR `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
 
 - Repository: https://github.com/rwachtendorff/agent-cost-guard
 - Live Landing Page & Interactive Simulator: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - Live HTML Audit Demo: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
-- 1-Click MCPB Desktop Extension (`v0.4.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.4.0/agent-cost-guard-mcp-0.4.0.mcpb
+- 1-Click MCPB Desktop Extension (`v0.5.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.5.0/agent-cost-guard-mcp-0.5.0.mcpb
+- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.5.0`
 - License: MIT Core ($0 forever)
 
 ## Install & Quick Commands
@@ -14,7 +15,7 @@
 pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 agent-cost-guard scan-sessions --html claude_audit.html
 claude mcp add agent-cost-guard -- agent-cost-guard mcp-server
-agent-cost-guard install-hooks .claude/settings.json --write --backup
+agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 agent-cost-guard audit
 agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces

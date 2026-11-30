@@ -118,6 +118,53 @@ def _extract_turns_from_record(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
     return []
 
 
+def compute_transcript_spend_usd(jsonl_path: str | Path) -> Dict[str, Any]:
+    """Compute cumulative USD spend and token counts from a Claude Code or AgentCostGuard JSONL."""
+    p = Path(jsonl_path).expanduser()
+    total_cost = 0.0
+    total_in = 0
+    total_out = 0
+    total_cached = 0
+    if not p.is_file():
+        return {
+            "cost_usd": 0.0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cached_tokens": 0,
+        }
+
+    with p.open("r", encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            for turn in _extract_turns_from_record(rec):
+                tin = int(turn["input_tokens"])
+                tout = int(turn["output_tokens"])
+                tcached = int(turn["cached_tokens"])
+                if turn["explicit_cost"] is not None:
+                    step_cost = float(turn["explicit_cost"])
+                else:
+                    step_cost, _ = _safe_estimate_cost(turn["model"], tin, tout, tcached)
+                total_in += tin
+                total_out += tout
+                total_cached += tcached
+                total_cost += step_cost
+
+    return {
+        "cost_usd": round(total_cost, 6),
+        "input_tokens": total_in,
+        "output_tokens": total_out,
+        "cached_tokens": total_cached,
+    }
+
+
 def scan_session_jsonl(
     jsonl_path: str | Path,
     repeat_limit: int = 3,

@@ -180,7 +180,7 @@ def _cmd_claude_hook(args: argparse.Namespace) -> int:
         jsonl_log_path=args.log,
     )
     state_dir = Path(args.state_dir).expanduser() if args.state_dir else None
-    return run_claude_hook_cli(config=cfg, state_dir=state_dir)
+    return run_claude_hook_cli(config=cfg, state_dir=state_dir, max_usd=args.max_usd)
 
 
 def _cmd_install_hooks(args: argparse.Namespace) -> int:
@@ -196,6 +196,7 @@ def _cmd_install_hooks(args: argparse.Namespace) -> int:
         max_steps=args.max_steps,
         repeat_limit=args.repeat_limit,
         oscillation_window=args.oscillation_window,
+        max_usd=args.max_usd,
         blocked_tools=blocked,
         log_path=args.log,
     )
@@ -303,6 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     p_chook.add_argument("--max-steps", type=int, default=80)
     p_chook.add_argument("--repeat-limit", type=int, default=3)
     p_chook.add_argument("--oscillation-window", type=int, default=6)
+    p_chook.add_argument("--max-usd", type=float, default=0.0, help="Optional live USD cap evaluated against transcript_path")
     p_chook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
     p_chook.add_argument("--state-dir", default=None, help="Directory for per-session hook state files")
     p_chook.add_argument("--log", default=None, help="Optional JSONL audit log path")
@@ -317,6 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ihook.add_argument("--max-steps", type=int, default=80)
     p_ihook.add_argument("--repeat-limit", type=int, default=3)
     p_ihook.add_argument("--oscillation-window", type=int, default=6)
+    p_ihook.add_argument("--max-usd", type=float, default=0.0, help="Optional live USD cap for claude-hook")
     p_ihook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
     p_ihook.add_argument("--log", default=None, help="Optional JSONL audit log path")
     p_ihook.add_argument("--write", action="store_true", help="Write changes back to settings.json (default: stdout dry-run)")

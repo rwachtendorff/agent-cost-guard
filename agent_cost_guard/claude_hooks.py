@@ -26,6 +26,7 @@ from .guard import (
     SessionGuard,
     _normalize_signature,
 )
+from .session_scan import compute_transcript_spend_usd
 
 DEFAULT_HOOK_STATE_DIR = Path.home() / ".cache" / "agent-cost-guard" / "claude-hooks"
 
@@ -51,7 +52,15 @@ def _flatten_text(value: Any) -> str:
 
 def _load_session_state(state_file: Path) -> Dict[str, Any]:
     if not state_file.exists():
-        return {"step_count": 0, "recent_sigs": [], "blocked_count": 0}
+        return {
+            "step_count": 0,
+            "recent_sigs": [],
+            "blocked_count": 0,
+            "transcript_path": None,
+            "transcript_mtime_ns": 0,
+            "transcript_size": 0,
+            "transcript_cost_usd": 0.0,
+        }
     try:
         data = json.loads(state_file.read_text(encoding="utf-8"))
         if isinstance(data, dict):
@@ -59,10 +68,50 @@ def _load_session_state(state_file: Path) -> Dict[str, Any]:
                 "step_count": int(data.get("step_count") or 0),
                 "recent_sigs": list(data.get("recent_sigs") or []),
                 "blocked_count": int(data.get("blocked_count") or 0),
+                "transcript_path": data.get("transcript_path"),
+                "transcript_mtime_ns": int(data.get("transcript_mtime_ns") or 0),
+                "transcript_size": int(data.get("transcript_size") or 0),
+                "transcript_cost_usd": float(data.get("transcript_cost_usd") or 0.0),
             }
     except Exception:
         pass
-    return {"step_count": 0, "recent_sigs": [], "blocked_count": 0}
+    return {
+        "step_count": 0,
+        "recent_sigs": [],
+        "blocked_count": 0,
+        "transcript_path": None,
+        "transcript_mtime_ns": 0,
+        "transcript_size": 0,
+        "transcript_cost_usd": 0.0,
+    }
+
+
+def _resolve_transcript_cost(event: Dict[str, Any], state: Dict[str, Any]) -> float:
+    raw_path = event.get("transcript_path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return float(state.get("transcript_cost_usd") or 0.0)
+    tpath = Path(raw_path).expanduser()
+    if not tpath.is_file():
+        return float(state.get("transcript_cost_usd") or 0.0)
+    try:
+        st = tpath.stat()
+    except OSError:
+        return float(state.get("transcript_cost_usd") or 0.0)
+
+    if (
+        state.get("transcript_path") == str(tpath)
+        and int(state.get("transcript_mtime_ns") or 0) == st.st_mtime_ns
+        and int(state.get("transcript_size") or 0) == st.st_size
+    ):
+        return float(state.get("transcript_cost_usd") or 0.0)
+
+    spend = compute_transcript_spend_usd(tpath)
+    cost = float(spend["cost_usd"])
+    state["transcript_path"] = str(tpath)
+    state["transcript_mtime_ns"] = st.st_mtime_ns
+    state["transcript_size"] = st.st_size
+    state["transcript_cost_usd"] = cost
+    return cost
 
 
 def _save_session_state(state_file: Path, state: Dict[str, Any]) -> None:
@@ -81,6 +130,7 @@ def _append_hook_log(
     tool_name: str,
     sig: Optional[str],
     status: str,
+    cumulative_cost_usd: float = 0.0,
     note: str = "",
 ) -> None:
     if not log_path:
@@ -95,7 +145,7 @@ def _append_hook_log(
         "input_tokens": 0,
         "output_tokens": 0,
         "cost_usd": 0.0,
-        "cumulative_cost_usd": 0.0,
+        "cumulative_cost_usd": round(cumulative_cost_usd, 6),
         "tool_name": tool_name,
         "tool_signature": sig,
         "status": status,
@@ -110,6 +160,7 @@ def evaluate_claude_hook_event(
     *,
     config: Optional[GuardConfig] = None,
     state_dir: Optional[Path] = None,
+    max_usd: float = 0.0,
 ) -> Tuple[int, Optional[Dict[str, Any]]]:
     """Evaluate a Claude Code hook JSON event and return (exit_code, response_dict | None)."""
     cfg = config or GuardConfig()
@@ -122,6 +173,7 @@ def evaluate_claude_hook_event(
     base_dir = Path(state_dir) if state_dir is not None else DEFAULT_HOOK_STATE_DIR
     state_file = base_dir / _safe_session_filename(session_id)
     state = _load_session_state(state_file)
+    spent_usd = _resolve_transcript_cost(event, state)
 
     guard = SessionGuard(session_id=session_id, config=cfg)
     max_keep = max(8, cfg.oscillation_window * 2)
@@ -144,6 +196,7 @@ def evaluate_claude_hook_event(
                     tool_name=tool_name,
                     sig=None,
                     status="blocked_policy",
+                    cumulative_cost_usd=spent_usd,
                     note=str(exc),
                 )
                 return 0, {
@@ -157,10 +210,37 @@ def evaluate_claude_hook_event(
                         ),
                     },
                 }
+        _save_session_state(state_file, state)
         return 0, None
 
     # Default: PreToolUse (or any pre-execution hook)
     next_step = guard.step_count + 1
+    if max_usd > 0.0 and spent_usd >= max_usd:
+        reason = (
+            f"[{session_id}] Live session spend ${spent_usd:.4f} reached --max-usd "
+            f"${max_usd:.4f} cap. Stop and summarize progress before continuing."
+        )
+        state["blocked_count"] += 1
+        _save_session_state(state_file, state)
+        _append_hook_log(
+            cfg.jsonl_log_path,
+            session_id=session_id,
+            step_index=next_step,
+            event_name=event_name,
+            tool_name=tool_name,
+            sig=None,
+            status="blocked_budget",
+            cumulative_cost_usd=spent_usd,
+            note=reason,
+        )
+        return 0, {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": f"[AgentCostGuard] {reason}",
+            }
+        }
+
     if next_step > cfg.max_steps:
         reason = (
             f"[{session_id}] Step limit exceeded ({next_step} > {cfg.max_steps}). "
@@ -176,6 +256,7 @@ def evaluate_claude_hook_event(
             tool_name=tool_name,
             sig=None,
             status="blocked_max_steps",
+            cumulative_cost_usd=spent_usd,
             note=reason,
         )
         return 0, {
@@ -201,6 +282,7 @@ def evaluate_claude_hook_event(
                 tool_name=tool_name,
                 sig=_normalize_signature(tool_name or "tool", tool_input),
                 status="blocked_policy",
+                cumulative_cost_usd=spent_usd,
                 note=str(exc),
             )
             return 0, {
@@ -226,6 +308,7 @@ def evaluate_claude_hook_event(
                 tool_name=tool_name,
                 sig=_normalize_signature(tool_name, tool_input),
                 status="blocked_tool",
+                cumulative_cost_usd=spent_usd,
                 note=str(exc),
             )
             return 0, {
@@ -247,6 +330,7 @@ def evaluate_claude_hook_event(
         tool_name=tool_name,
         sig=sig,
         status="ok",
+        cumulative_cost_usd=spent_usd,
     )
     return 0, None
 
@@ -255,6 +339,7 @@ def run_claude_hook_cli(
     *,
     config: Optional[GuardConfig] = None,
     state_dir: Optional[Path] = None,
+    max_usd: float = 0.0,
     stdin: Optional[TextIO] = None,
     stdout: Optional[TextIO] = None,
 ) -> int:
@@ -271,7 +356,9 @@ def run_claude_hook_cli(
     if not isinstance(event, dict):
         return 0
 
-    rc, response = evaluate_claude_hook_event(event, config=config, state_dir=state_dir)
+    rc, response = evaluate_claude_hook_event(
+        event, config=config, state_dir=state_dir, max_usd=max_usd
+    )
     if response is not None:
         out_stream.write(json.dumps(response, ensure_ascii=False) + "\n")
         out_stream.flush()
@@ -284,6 +371,7 @@ def _build_hook_command(
     max_steps: int = 80,
     repeat_limit: int = 3,
     oscillation_window: int = 6,
+    max_usd: float = 0.0,
     blocked_tools: Optional[Sequence[str]] = None,
     log_path: Optional[str] = None,
 ) -> str:
@@ -297,6 +385,8 @@ def _build_hook_command(
         "--oscillation-window",
         str(oscillation_window),
     ]
+    if max_usd > 0.0:
+        parts.extend(["--max-usd", f"{max_usd:.2f}"])
     blocked = [t.strip() for t in (blocked_tools or []) if t.strip()]
     if blocked:
         parts.extend(["--blocked-tools", ",".join(blocked)])
@@ -312,6 +402,7 @@ def install_claude_hooks_config(
     max_steps: int = 80,
     repeat_limit: int = 3,
     oscillation_window: int = 6,
+    max_usd: float = 0.0,
     blocked_tools: Optional[Sequence[str]] = None,
     log_path: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], bool]:
@@ -326,6 +417,7 @@ def install_claude_hooks_config(
         max_steps=max_steps,
         repeat_limit=repeat_limit,
         oscillation_window=oscillation_window,
+        max_usd=max_usd,
         blocked_tools=blocked_tools,
         log_path=log_path,
     )

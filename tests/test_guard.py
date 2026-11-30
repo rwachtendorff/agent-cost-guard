@@ -481,6 +481,60 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertTrue(html_out.exists())
             self.assertIn("blocked_tool", html_out.read_text(encoding="utf-8"))
 
+    def test_claude_code_hooks_live_usd_budget_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "hook-state"
+            log_file = Path(tmp) / "hooks_budget.jsonl"
+            transcript = Path(tmp) / "cc-live-transcript.jsonl"
+            # Sonnet 4.5 ($3/M in, $15/M out): 20k input + 2k output = $0.06 + $0.03 = $0.09
+            transcript.write_text(
+                json.dumps(
+                    {
+                        "type": "assistant",
+                        "message": {
+                            "model": "claude-sonnet-4-5-20250929",
+                            "usage": {"input_tokens": 20_000, "output_tokens": 2_000},
+                            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}],
+                        },
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            cfg = GuardConfig(max_steps=50, repeat_tool_threshold=5, jsonl_log_path=str(log_file))
+            event = {
+                "session_id": "cc-usd-1",
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "app.py"},
+                "transcript_path": str(transcript),
+            }
+            # Under cap ($0.50) -> allowed
+            rc_ok, out_ok = evaluate_claude_hook_event(event, config=cfg, state_dir=state_dir, max_usd=0.50)
+            self.assertEqual(rc_ok, 0)
+            self.assertIsNone(out_ok)
+
+            # Over cap ($0.05) -> denied with live spend reason
+            rc_deny, out_deny = evaluate_claude_hook_event(event, config=cfg, state_dir=state_dir, max_usd=0.05)
+            self.assertEqual(rc_deny, 0)
+            self.assertIsNotNone(out_deny)
+            assert out_deny is not None
+            self.assertEqual(out_deny["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertIn("--max-usd", out_deny["hookSpecificOutput"]["permissionDecisionReason"])
+
+            # Verify install-hooks persists --max-usd into .claude/settings.json
+            settings_path = Path(tmp) / ".claude" / "settings.json"
+            buf = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = buf
+                rc_inst = cli_main(["install-hooks", str(settings_path), "--max-usd", "2.50", "--write"])
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(rc_inst, 0)
+            saved = json.loads(settings_path.read_text(encoding="utf-8"))
+            self.assertIn("--max-usd 2.50", saved["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,75 @@
+name: Build & Publish Container Image (GHCR)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - pyproject.toml
+      - agent_cost_guard/**
+      - .github/workflows/docker.yml
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read package version
+        id: meta
+        run: |
+          ver=$(python3 -c 'import re; print(re.search(r"\"([^\"]+)\"", open("agent_cost_guard/_version.py").read()).group(1))')
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "repo=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build container image
+        run: |
+          docker build \
+            -t "ghcr.io/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}" \
+            -t "ghcr.io/${{ steps.meta.outputs.repo }}:latest" \
+            .
+
+      - name: Smoke test MCP STDIO handshake inside container
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+
+          img = "ghcr.io/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}"
+          payload = (
+              json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}})
+              + "\n"
+              + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+              + "\n"
+          )
+          proc = subprocess.run(
+              ["docker", "run", "-i", "--rm", img],
+              input=payload,
+              text=True,
+              capture_output=True,
+              check=True,
+          )
+          lines = [json.loads(x) for x in proc.stdout.splitlines() if x.strip()]
+          assert len(lines) == 2, lines
+          assert "instructions" in lines[0]["result"], lines[0]
+          tools = [t["name"] for t in lines[1]["result"]["tools"]]
+          assert len(tools) == 5, tools
+          print("Container MCP smoke test OK:", tools)
+          PY
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push container image to GHCR
+        run: |
+          docker push "ghcr.io/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}"
+          docker push "ghcr.io/${{ steps.meta.outputs.repo }}:latest"
