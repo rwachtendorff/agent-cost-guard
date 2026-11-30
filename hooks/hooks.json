@@ -1,0 +1,27 @@
+{
+  "description": "AgentCostGuard PreToolUse loop & policy circuit breaker and PostToolUse prompt-injection scanner",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PYTHONPATH=\"${CLAUDE_PLUGIN_ROOT}\" python3 -m agent_cost_guard.cli claude-hook --max-steps 80 --repeat-limit 3"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PYTHONPATH=\"${CLAUDE_PLUGIN_ROOT}\" python3 -m agent_cost_guard.cli claude-hook"
+          }
+        ]
+      }
+    ]
+  }
+}

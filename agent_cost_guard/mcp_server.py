@@ -179,7 +179,7 @@ def handle_mcp_server_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "result": {
                 "protocolVersion": client_proto or SUPPORTED_PROTOCOL_VERSION,
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "agent-cost-guard", "version": "0.2.0"},
+                "serverInfo": {"name": "agent-cost-guard", "version": "0.3.0"},
             },
         }
 

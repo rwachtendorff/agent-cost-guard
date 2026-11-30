@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agent-cost-guard": {
+      "command": "python3",
+      "args": ["-m", "agent_cost_guard.cli", "mcp-server"],
+      "env": {
+        "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}"
+      }
+    }
+  }
+}

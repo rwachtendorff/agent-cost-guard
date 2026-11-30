@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from .claude_hooks import install_claude_hooks_config, run_claude_hook_cli
 from .config_wrap import (
     audit_mcp_servers_config,
     discover_mcp_config_paths,
@@ -168,6 +169,48 @@ def _cmd_wrap_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_claude_hook(args: argparse.Namespace) -> int:
+    blocked = tuple(t.strip() for t in (args.blocked_tools or "").split(",") if t.strip())
+    cfg = GuardConfig(
+        max_steps=args.max_steps,
+        repeat_tool_threshold=args.repeat_limit,
+        oscillation_window=args.oscillation_window,
+        blocked_tools=blocked,
+        jsonl_log_path=args.log,
+    )
+    state_dir = Path(args.state_dir).expanduser() if args.state_dir else None
+    return run_claude_hook_cli(config=cfg, state_dir=state_dir)
+
+
+def _cmd_install_hooks(args: argparse.Namespace) -> int:
+    target = Path(args.settings).expanduser()
+    if target.exists():
+        data = json.loads(target.read_text(encoding="utf-8"))
+    else:
+        data = {}
+    blocked = [t.strip() for t in (args.blocked_tools or "").split(",") if t.strip()]
+    updated, changed = install_claude_hooks_config(
+        data,
+        guard_command=args.guard_command,
+        max_steps=args.max_steps,
+        repeat_limit=args.repeat_limit,
+        oscillation_window=args.oscillation_window,
+        blocked_tools=blocked,
+        log_path=args.log,
+    )
+    rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
+    if args.write:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if args.backup and target.exists():
+            bak_path = target.with_suffix(target.suffix + ".bak")
+            bak_path.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+        target.write_text(rendered, encoding="utf-8")
+        print(f"Updated {target} (changed={changed}).")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cost-guard")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -222,6 +265,33 @@ def main(argv: list[str] | None = None) -> int:
     p_wrap.add_argument("--write", action="store_true", help="Write changes back to config file (default: stdout dry-run)")
     p_wrap.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
     p_wrap.set_defaults(func=_cmd_wrap_config)
+
+    p_chook = sub.add_parser(
+        "claude-hook",
+        help="Evaluate a Claude Code PreToolUse/PostToolUse JSON hook payload from stdin",
+    )
+    p_chook.add_argument("--max-steps", type=int, default=80)
+    p_chook.add_argument("--repeat-limit", type=int, default=3)
+    p_chook.add_argument("--oscillation-window", type=int, default=6)
+    p_chook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_chook.add_argument("--state-dir", default=None, help="Directory for per-session hook state files")
+    p_chook.add_argument("--log", default=None, help="Optional JSONL audit log path")
+    p_chook.set_defaults(func=_cmd_claude_hook)
+
+    p_ihook = sub.add_parser(
+        "install-hooks",
+        help="Install AgentCostGuard PreToolUse/PostToolUse hooks into .claude/settings.json",
+    )
+    p_ihook.add_argument("settings", nargs="?", default=".claude/settings.json", help="Path to Claude settings.json")
+    p_ihook.add_argument("--guard-command", default="agent-cost-guard")
+    p_ihook.add_argument("--max-steps", type=int, default=80)
+    p_ihook.add_argument("--repeat-limit", type=int, default=3)
+    p_ihook.add_argument("--oscillation-window", type=int, default=6)
+    p_ihook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_ihook.add_argument("--log", default=None, help="Optional JSONL audit log path")
+    p_ihook.add_argument("--write", action="store_true", help="Write changes back to settings.json (default: stdout dry-run)")
+    p_ihook.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
+    p_ihook.set_defaults(func=_cmd_install_hooks)
 
     args = parser.parse_args(argv)
     return args.func(args)

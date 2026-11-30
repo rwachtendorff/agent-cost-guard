@@ -1,0 +1,23 @@
+{
+  "name": "agent-cost-guard",
+  "version": "0.3.0",
+  "description": "Zero-dependency circuit breaker, Claude Code PreToolUse/PostToolUse hook guard, and native MCP server to stop runaway token costs, retry loops, and prompt injections.",
+  "author": {
+    "name": "Rolando Wachtendorff",
+    "email": "rolando@wachtendorff.cl",
+    "url": "https://www.wachtendorff.cl"
+  },
+  "homepage": "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html",
+  "repository": "https://github.com/rwachtendorff/agent-cost-guard",
+  "license": "MIT",
+  "keywords": [
+    "ai-agents",
+    "mcp",
+    "circuit-breaker",
+    "loop-detection",
+    "cost-control",
+    "prompt-injection",
+    "finops",
+    "hooks"
+  ]
+}

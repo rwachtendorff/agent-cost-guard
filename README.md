@@ -9,7 +9,8 @@
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install:** `pip install git+https://github.com/rwachtendorff/agent-cost-guard.git`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.2.0/agent-cost-guard-mcp-0.2.0.mcpb
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.3.0/agent-cost-guard-mcp-0.3.0.mcpb
+- **Claude Code Plugin & Hooks:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --write --backup`
 - **Live Project Page & Interactive Simulator:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - **Live HTML Audit Demo:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
 - **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
@@ -23,6 +24,7 @@ Most agent frameworks make it easy to start a tool loop, and surprisingly easy t
 - **Tool Loop & Oscillation Detection (`LoopDetectedError`)** using canonical SHA-256 argument hashing + sliding-window ping-pong detection.
 - **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`)** to wrap any Claude Desktop, Cursor, Windsurf, or Hermes stdio MCP server without changing server code.
 - **Native MCP Server (`agent-cost-guard mcp-server`)** exposing `estimate_llm_cost`, `scan_prompt_injection`, `audit_mcp_config`, and `summarize_jsonl_trace` over JSON-RPC 2.0 stdio.
+- **Claude Code Plugin & `PreToolUse`/`PostToolUse` Hooks (`claude-hook` / `install-hooks`)** to stop infinite `Bash`/`Edit`/`WebFetch` retry loops and block prompt-injected outputs in real time.
 - **Auto-Discovery Audit & Wrapper (`audit` / `wrap-config --discover`)** to scan and protect existing Claude, Cursor, Windsurf, and VS Code MCP configs.
 - **Tool & Untrusted-Text Guardrails (`PolicyViolationError`)** to block forbidden tools or prompt-injection attempts inside scraped content.
 - **Structured JSONL Trace + Standalone HTML Audit Report** (`agent-cost-guard report trace.jsonl`).
@@ -94,9 +96,12 @@ agent-cost-guard mcp-proxy --repeat-limit 3 --blocked-tools drop_table --log mcp
 # Run AgentCostGuard's own native MCP stdio server (4 diagnostic & FinOps tools):
 agent-cost-guard mcp-server
 
-# Discover & audit existing Claude / Cursor / Windsurf / VS Code MCP configs:
+# Auto-discover & audit existing Claude / Cursor / Windsurf / VS Code MCP configs:
 agent-cost-guard audit
 agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces
+
+# Protect Claude Code built-in tools via PreToolUse & PostToolUse hooks:
+agent-cost-guard install-hooks .claude/settings.json --write --backup
 
 python3 examples/benchmark_loop.py
 python3 examples/mcp_and_llm_quickstart.py
