@@ -311,6 +311,10 @@ class TestAgentCostGuard(unittest.TestCase):
                     "audit_claude_sessions",
                 ],
             )
+            for tool_def in replies[2]["result"]["tools"]:
+                self.assertIn("title", tool_def)
+                self.assertTrue(tool_def["annotations"]["readOnlyHint"])
+                self.assertFalse(tool_def["annotations"]["destructiveHint"])
             self.assertAlmostEqual(replies[3]["result"]["structuredContent"]["estimated_cost_usd"], 0.45, places=5)
             self.assertFalse(replies[4]["result"]["structuredContent"]["safe"])
             self.assertEqual(replies[5]["result"]["structuredContent"]["audit"]["unprotected_stdio"], ["fs"])

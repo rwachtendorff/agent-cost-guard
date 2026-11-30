@@ -75,7 +75,15 @@ def build_manifest(version: str) -> dict:
                 },
             },
         },
-        "tools": [{"name": t["name"], "description": t["description"]} for t in MCP_TOOLS],
+        "tools": [
+            {
+                "name": t["name"],
+                "description": t["description"],
+                **({"title": t["title"]} if "title" in t else {}),
+                **({"annotations": t["annotations"]} if "annotations" in t else {}),
+            }
+            for t in MCP_TOOLS
+        ],
         "compatibility": {
             "claude_desktop": ">=0.10.0",
             "platforms": ["darwin", "win32", "linux"],

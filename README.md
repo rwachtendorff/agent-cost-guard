@@ -9,8 +9,8 @@
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install:** `pip install git+https://github.com/rwachtendorff/agent-cost-guard.git`
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.5.0`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.5.0/agent-cost-guard-mcp-0.5.0.mcpb
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.5.1`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.5.1/agent-cost-guard-mcp-0.5.1.mcpb
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - **Live HTML Audit Demo:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
@@ -137,10 +137,11 @@ python3 -m unittest discover -s tests -v
 
 The core library above is MIT-licensed and free forever. If you want production-ready presets and plug-and-play integration assets:
 
-- **Pre-tuned JSON policy profiles** (`Gemini 2.5`, `GPT-4o/4.1`, `Claude 3.7/4`, local Ollama)
-- **Drop-in MCP tool-wrapper middleware** (`mcp_wrapper_middleware.py`) with automatic turn accounting
+- **5 pre-tuned JSON policy profiles** (`Gemini 2.5`, `GPT-4o/4.1`, `Claude 3.7/4`, `claude_code_strict`, local Ollama)
+- **Drop-in sync & async MCP tool-wrapper middleware** (`MCPToolGuardMiddleware` in `mcp_wrapper_middleware.py`) with automatic turn accounting
 - **Extended 15-vector prompt-injection & secret-exfiltration test suite**
-- **FinOps Threshold Playbook** + direct email integration support
+- **Zero-dep PII & Secret Redactor** (`redact_secrets` / `redact_record`) for safe JSONL audit sharing
+- **Claude Desktop, Cursor & Windsurf MCP templates** + live `claude_statusline.py` HUD + **FinOps Threshold Playbook** + direct email support
 
 **Get it here ($7 USD via PayPal):** https://www.paypal.com/paypalme/rwachtendorff/7USD  
 *(Include your email in the PayPal note — or send your transaction ID to `rolando@wachtendorff.cl` — to receive the Pro Pack archive.)*

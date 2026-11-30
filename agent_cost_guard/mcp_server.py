@@ -1,6 +1,6 @@
 """Zero-dependency native MCP (Model Context Protocol) STDIO server for AgentCostGuard.
 
-Exposes 4 diagnostic & FinOps guardrail tools over JSON-RPC 2.0 stdio so any MCP
+Exposes 5 diagnostic & FinOps guardrail tools over JSON-RPC 2.0 stdio so any MCP
 client (Claude Desktop, Claude Code, Cursor, Windsurf, Hermes) or registry crawler
 can inspect and invoke AgentCostGuard directly.
 """
@@ -30,7 +30,15 @@ SERVER_INSTRUCTIONS = (
 MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "estimate_llm_cost",
+        "title": "Estimate LLM Turn Cost",
         "description": "Estimate USD cost for an LLM turn using built-in pricing across Gemini, OpenAI, Anthropic, and local models.",
+        "annotations": {
+            "title": "Estimate LLM Turn Cost",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -44,7 +52,15 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "scan_prompt_injection",
+        "title": "Scan Prompt Injection & Secret Exfiltration",
         "description": "Scan untrusted tool output or retrieved text against AgentCostGuard prompt-injection and secret-exfiltration rules.",
+        "annotations": {
+            "title": "Scan Prompt Injection & Secret Exfiltration",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -56,7 +72,15 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "audit_mcp_config",
+        "title": "Audit & Wrap MCP Server Config",
         "description": "Audit an mcpServers JSON object for unprotected stdio MCP servers and optionally preview wrapped circuit-breaker config.",
+        "annotations": {
+            "title": "Audit & Wrap MCP Server Config",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -70,7 +94,15 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "summarize_jsonl_trace",
+        "title": "Summarize AgentCostGuard JSONL Trace",
         "description": "Summarize total USD cost, tokens, steps, and blocked events from an AgentCostGuard JSONL trace file.",
+        "annotations": {
+            "title": "Summarize AgentCostGuard JSONL Trace",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -81,7 +113,15 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "audit_claude_sessions",
+        "title": "Audit Claude Code Session Logs",
         "description": "Retrospectively scan Claude Code (~/.claude/projects) or custom JSONL session logs to quantify USD spend, detected tool loops, and potential savings.",
+        "annotations": {
+            "title": "Audit Claude Code Session Logs",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
