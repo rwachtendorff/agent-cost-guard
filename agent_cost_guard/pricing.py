@@ -9,9 +9,13 @@ MODEL_PRICING_PER_1M: Dict[str, Tuple[float, float]] = {
     # Google Gemini
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.0-flash": (0.10, 0.40),
     "gemini-2.0-flash-lite": (0.075, 0.30),
     # OpenAI
+    "gpt-5": (1.25, 10.00),
+    "gpt-5-mini": (0.25, 2.00),
+    "gpt-5-nano": (0.05, 0.40),
     "gpt-4.1": (2.00, 8.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1-nano": (0.10, 0.40),
@@ -21,6 +25,8 @@ MODEL_PRICING_PER_1M: Dict[str, Tuple[float, float]] = {
     "o3": (2.00, 8.00),
     "o3-mini": (1.10, 4.40),
     # Anthropic
+    "claude-opus-4-6": (5.00, 25.00),
+    "claude-sonnet-4-6": (3.00, 15.00),
     "claude-opus-4-5": (5.00, 25.00),
     "claude-opus-4-1": (15.00, 75.00),
     "claude-opus-4": (15.00, 75.00),
@@ -31,6 +37,9 @@ MODEL_PRICING_PER_1M: Dict[str, Tuple[float, float]] = {
     "claude-3-7-sonnet": (3.00, 15.00),
     "claude-3.5-haiku": (0.80, 4.00),
     "claude-3-5-haiku": (0.80, 4.00),
+    # DeepSeek
+    "deepseek-chat": (0.27, 1.10),
+    "deepseek-reasoner": (0.55, 2.19),
     # Local / Self-hosted defaults
     "local/llama": (0.0, 0.0),
     "local/qwen": (0.0, 0.0),

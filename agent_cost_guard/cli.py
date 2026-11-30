@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from ._version import __version__
 from .claude_hooks import install_claude_hooks_config, run_claude_hook_cli
 from .config_wrap import (
     audit_mcp_servers_config,
@@ -16,6 +17,7 @@ from .config_wrap import (
 from .guard import GuardConfig, GuardError, SessionGuard
 from .mcp_proxy import run_mcp_stdio_proxy
 from .mcp_server import run_mcp_server
+from .pricing import MODEL_PRICING_PER_1M
 from .report_html import generate_html_report, load_jsonl_records
 from .session_scan import scan_claude_sessions
 
@@ -242,6 +244,116 @@ def _cmd_scan_sessions(args: argparse.Namespace) -> int:
     return 0
 
 
+def _has_agent_cost_guard_hook(hooks_obj: object, event_name: str) -> bool:
+    if not isinstance(hooks_obj, dict):
+        return False
+    entries = hooks_obj.get(event_name)
+    if not isinstance(entries, list):
+        return False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        for hk in entry.get("hooks", []):
+            if isinstance(hk, dict) and "claude-hook" in str(hk.get("command") or ""):
+                return True
+    return False
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    mcp_paths = [Path(p).expanduser() for p in args.configs] if args.configs else discover_mcp_config_paths()
+    mcp_reports = []
+    unprotected_total = 0
+    for cfg_path in mcp_paths:
+        try:
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            summary = audit_mcp_servers_config(data)
+            unprotected_total += len(summary["unprotected_stdio"])
+            mcp_reports.append({"path": str(cfg_path), **summary})
+        except Exception as exc:
+            mcp_reports.append({"path": str(cfg_path), "error": str(exc)})
+
+    settings_candidates = (
+        [Path(args.settings).expanduser()]
+        if args.settings
+        else [Path(".claude/settings.json"), Path.home() / ".claude" / "settings.json"]
+    )
+    hooks_status = []
+    hooks_protected = False
+    for sp in settings_candidates:
+        if not sp.exists():
+            continue
+        try:
+            sdata = json.loads(sp.read_text(encoding="utf-8"))
+            hooks_obj = sdata.get("hooks", {})
+            pre_ok = _has_agent_cost_guard_hook(hooks_obj, "PreToolUse")
+            post_ok = _has_agent_cost_guard_hook(hooks_obj, "PostToolUse")
+            if pre_ok and post_ok:
+                hooks_protected = True
+            hooks_status.append({"path": str(sp), "pre_tool_use": pre_ok, "post_tool_use": post_ok})
+        except Exception as exc:
+            hooks_status.append({"path": str(sp), "error": str(exc)})
+
+    session_summary = None
+    if not args.skip_sessions:
+        session_paths = args.session_paths or None
+        session_summary = scan_claude_sessions(paths=session_paths, limit=25)
+
+    recommendations = []
+    if unprotected_total > 0:
+        recommendations.append(
+            "agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces --write --backup"
+        )
+    if not hooks_protected:
+        recommendations.append(
+            "agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup"
+        )
+    if session_summary and session_summary.get("total_loop_events", 0) > 0:
+        recommendations.append("agent-cost-guard scan-sessions --html claude_audit.html")
+
+    verdict = "READY" if (unprotected_total == 0 and hooks_protected) else "ACTION_NEEDED"
+    payload = {
+        "version": __version__,
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "models_supported": len(MODEL_PRICING_PER_1M),
+        "verdict": verdict,
+        "mcp_configs_checked": len(mcp_reports),
+        "unprotected_mcp_stdio_count": unprotected_total,
+        "mcp_configs": mcp_reports,
+        "claude_hooks_protected": hooks_protected,
+        "claude_settings_checked": hooks_status,
+        "session_audit": (
+            {
+                "sessions_scanned": session_summary["sessions_scanned"],
+                "total_cost_usd": session_summary["total_cost_usd"],
+                "total_loop_events": session_summary["total_loop_events"],
+                "potential_savings_usd": session_summary["potential_savings_usd"],
+            }
+            if session_summary is not None
+            else None
+        ),
+        "recommendations": recommendations,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        print(f"AgentCostGuard Doctor v{__version__} (Python {payload['python']}, {payload['models_supported']} models)")
+        print(f"Status: {verdict}")
+        print(f"  MCP configs checked: {len(mcp_reports)} | unprotected stdio servers: {unprotected_total}")
+        print(f"  Claude Code Pre/PostToolUse hooks active: {hooks_protected}")
+        if session_summary is not None:
+            print(
+                f"  Past sessions scanned: {session_summary['sessions_scanned']} | "
+                f"spend=${session_summary['total_cost_usd']:.4f} | "
+                f"loops={session_summary['total_loop_events']} | "
+                f"potential_savings=${session_summary['potential_savings_usd']:.4f}"
+            )
+        if recommendations:
+            print("Recommended next commands:")
+            for rec in recommendations:
+                print(f"  $ {rec}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cost-guard")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -337,6 +449,17 @@ def main(argv: list[str] | None = None) -> int:
     p_scan.add_argument("--html", default=None, help="Optional output HTML audit report path")
     p_scan.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     p_scan.set_defaults(func=_cmd_scan_sessions)
+
+    p_doc = sub.add_parser(
+        "doctor",
+        help="Run a 1-second health check across MCP configs, Claude Code hooks, and past session logs",
+    )
+    p_doc.add_argument("--configs", nargs="*", help="Optional MCP config files to inspect")
+    p_doc.add_argument("--settings", default=None, help="Optional Claude settings.json path to inspect")
+    p_doc.add_argument("--session-paths", nargs="*", help="Optional session JSONL directories/files to scan")
+    p_doc.add_argument("--skip-sessions", action="store_true", help="Skip scanning ~/.claude/projects sessions")
+    p_doc.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    p_doc.set_defaults(func=_cmd_doctor)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -139,6 +139,115 @@ MCP_TOOLS: List[Dict[str, Any]] = [
 ]
 
 
+MCP_RESOURCES: List[Dict[str, Any]] = [
+    {
+        "uri": "agent-cost-guard://pricing/models",
+        "name": "Built-in LLM Token Pricing Catalog",
+        "description": "USD per 1M input/output tokens for supported Gemini, OpenAI, Anthropic, DeepSeek, and local models.",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "agent-cost-guard://docs/quick-reference",
+        "name": "AgentCostGuard CLI & Guardrails Quick Reference",
+        "description": "Zero-dependency commands for MCP protection, Claude Code hooks (--max-usd), and session auditing.",
+        "mimeType": "text/markdown",
+    },
+]
+
+MCP_PROMPTS: List[Dict[str, Any]] = [
+    {
+        "name": "audit-ai-spend",
+        "description": "Audit local Claude Code / agent JSONL sessions for runaway loops, spend breakdown, and potential USD savings.",
+        "arguments": [
+            {
+                "name": "repeat_limit",
+                "description": "Consecutive identical tool calls before flagging a retry loop (default: 3).",
+                "required": False,
+            }
+        ],
+    },
+    {
+        "name": "harden-mcp-workspace",
+        "description": "Inspect an mcpServers config JSON and generate wrapped circuit-breaker commands for unprotected stdio servers.",
+        "arguments": [
+            {
+                "name": "max_steps",
+                "description": "Maximum tool steps per MCP session (default: 40).",
+                "required": False,
+            }
+        ],
+    },
+]
+
+
+def read_mcp_resource(uri: str) -> Optional[Dict[str, Any]]:
+    if uri == "agent-cost-guard://pricing/models":
+        catalog = {
+            model: {"input_usd_per_1m": rates[0], "output_usd_per_1m": rates[1]}
+            for model, rates in sorted(MODEL_PRICING_PER_1M.items())
+        }
+        return {
+            "contents": [
+                {
+                    "uri": uri,
+                    "mimeType": "application/json",
+                    "text": json.dumps({"version": __version__, "models": catalog}, indent=2),
+                }
+            ]
+        }
+    if uri == "agent-cost-guard://docs/quick-reference":
+        md = (
+            f"# AgentCostGuard v{__version__} Quick Reference\n\n"
+            "- `agent-cost-guard doctor`: Check local MCP configs, Claude Code hooks, and past session loop savings.\n"
+            "- `agent-cost-guard scan-sessions --html claude_audit.html`: Audit ~/.claude/projects JSONL logs.\n"
+            "- `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup`: Live USD + loop hooks.\n"
+            "- `agent-cost-guard wrap-config --discover --repeat-limit 3 --write --backup`: Wrap unprotected stdio MCP servers.\n"
+            "- `agent-cost-guard mcp-server`: Run this native MCP server (5 tools, 2 resources, 2 prompts).\n"
+        )
+        return {"contents": [{"uri": uri, "mimeType": "text/markdown", "text": md}]}
+    return None
+
+
+def get_mcp_prompt(name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if name == "audit-ai-spend":
+        repeat_limit = arguments.get("repeat_limit", "3")
+        return {
+            "description": "Audit local Claude Code / agent JSONL sessions for runaway spend and tool loops.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Run the `audit_claude_sessions` tool with repeat_limit={repeat_limit} and summarize: "
+                            "(1) total USD spend by model, (2) any identical or ping-pong tool loops detected, and "
+                            "(3) estimated potential USD savings if AgentCostGuard circuit breakers were active."
+                        ),
+                    },
+                }
+            ],
+        }
+    if name == "harden-mcp-workspace":
+        max_steps = arguments.get("max_steps", "40")
+        return {
+            "description": "Inspect an mcpServers config JSON and wrap unprotected stdio servers.",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": (
+                            f"Inspect my mcpServers JSON using `audit_mcp_config` with max_steps={max_steps} "
+                            "and include_wrapped_preview=true. Highlight every unprotected_stdio server and show "
+                            "the minimal wrapped diff."
+                        ),
+                    },
+                }
+            ],
+        }
+    return None
+
+
 def _tool_result(payload: Any, is_error: bool = False) -> Dict[str, Any]:
     text = json.dumps(payload, indent=2, ensure_ascii=False)
     res: Dict[str, Any] = {"content": [{"type": "text", "text": text}]}
@@ -255,7 +364,11 @@ def handle_mcp_server_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "id": req_id,
             "result": {
                 "protocolVersion": client_proto or SUPPORTED_PROTOCOL_VERSION,
-                "capabilities": {"tools": {"listChanged": False}},
+                "capabilities": {
+                    "tools": {"listChanged": False},
+                    "resources": {"listChanged": False},
+                    "prompts": {"listChanged": False},
+                },
                 "serverInfo": {"name": "agent-cost-guard", "version": __version__},
                 "instructions": SERVER_INSTRUCTIONS,
             },
@@ -266,6 +379,37 @@ def handle_mcp_server_message(msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": MCP_TOOLS}}
+
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": MCP_RESOURCES}}
+
+    if method == "resources/read":
+        uri = str(params.get("uri") or "") if isinstance(params, dict) else ""
+        res_payload = read_mcp_resource(uri)
+        if res_payload is None:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": f"Resource not found: {uri}"},
+            }
+        return {"jsonrpc": "2.0", "id": req_id, "result": res_payload}
+
+    if method == "prompts/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": MCP_PROMPTS}}
+
+    if method == "prompts/get":
+        prompt_name = str(params.get("name") or "") if isinstance(params, dict) else ""
+        prompt_args = params.get("arguments") or {} if isinstance(params, dict) else {}
+        if not isinstance(prompt_args, dict):
+            prompt_args = {}
+        prompt_payload = get_mcp_prompt(prompt_name, prompt_args)
+        if prompt_payload is None:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": f"Prompt not found: {prompt_name}"},
+            }
+        return {"jsonrpc": "2.0", "id": req_id, "result": prompt_payload}
 
     if method == "tools/call":
         if not isinstance(params, dict):

@@ -3,7 +3,7 @@
   "name": "io.github.rwachtendorff/agent-cost-guard",
   "title": "AgentCostGuard MCP Server & Circuit-Breaker Proxy",
   "description": "Zero-dep MCP cost estimator, prompt-injection scanner, live USD Claude hooks, and loop breaker.",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "repository": {
     "url": "https://github.com/rwachtendorff/agent-cost-guard",
     "source": "github"
@@ -12,15 +12,15 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.5.1/agent-cost-guard-mcp-0.5.1.mcpb",
-      "fileSha256": "82cc8d4526abce4e2f5606265c29262c0973158b4fdb8fbcc291c32640df61cd",
+      "identifier": "https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.0/agent-cost-guard-mcp-0.6.0.mcpb",
+      "fileSha256": "1e5080c7a7cd14d409e130dfbb416832fbf2c2fd8e18c55ed4e9ed2d36fe38d4",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/rwachtendorff/agent-cost-guard:0.5.1",
+      "identifier": "ghcr.io/rwachtendorff/agent-cost-guard:0.6.0",
       "transport": {
         "type": "stdio"
       }

@@ -1,6 +1,6 @@
 {
   "name": "agent-cost-guard",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Zero-dependency circuit breaker, Claude Code PreToolUse/PostToolUse hook guard, and native MCP server to stop runaway token costs, retry loops, and prompt injections.",
   "author": {
     "name": "Rolando Wachtendorff",

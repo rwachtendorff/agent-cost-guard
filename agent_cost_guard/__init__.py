@@ -22,7 +22,14 @@ from .guard import (
     StepRecord,
 )
 from .mcp_proxy import MCPStdioProxy, run_mcp_stdio_proxy
-from .mcp_server import MCP_TOOLS, call_mcp_tool, handle_mcp_server_message, run_mcp_server
+from .mcp_server import (
+    MCP_PROMPTS,
+    MCP_RESOURCES,
+    MCP_TOOLS,
+    call_mcp_tool,
+    handle_mcp_server_message,
+    run_mcp_server,
+)
 from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, register_model_pricing
 from .report_html import generate_html_report
 from .session_scan import (
@@ -37,6 +44,8 @@ __all__ = [
     "GuardConfig",
     "GuardError",
     "LoopDetectedError",
+    "MCP_PROMPTS",
+    "MCP_RESOURCES",
     "MCP_TOOLS",
     "MCPStdioProxy",
     "MODEL_PRICING_PER_1M",

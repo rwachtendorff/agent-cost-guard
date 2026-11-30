@@ -539,6 +539,62 @@ class TestAgentCostGuard(unittest.TestCase):
             saved = json.loads(settings_path.read_text(encoding="utf-8"))
             self.assertIn("--max-usd 2.50", saved["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
 
+    def test_mcp_resources_prompts_pricing_2026_and_doctor(self) -> None:
+        # 2026 pricing models
+        self.assertAlmostEqual(estimate_cost_usd("gpt-5", 1_000_000, 100_000), 2.25, places=5)
+        self.assertAlmostEqual(estimate_cost_usd("claude-sonnet-4-6", 1_000_000, 100_000), 4.5, places=5)
+        self.assertAlmostEqual(estimate_cost_usd("deepseek-chat", 1_000_000, 1_000_000), 1.37, places=5)
+
+        msgs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+            {"jsonrpc": "2.0", "id": 2, "method": "resources/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "agent-cost-guard://pricing/models"}},
+            {"jsonrpc": "2.0", "id": 4, "method": "prompts/list"},
+            {"jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": {"name": "audit-ai-spend", "arguments": {"repeat_limit": "4"}}},
+        ]
+        cin = io.StringIO("".join(json.dumps(m) + "\n" for m in msgs))
+        cout = io.StringIO()
+        self.assertEqual(run_mcp_server(client_in=cin, client_out=cout), 0)
+        replies = {json.loads(line)["id"]: json.loads(line) for line in cout.getvalue().splitlines() if line.strip()}
+        caps = replies[1]["result"]["capabilities"]
+        self.assertIn("resources", caps)
+        self.assertIn("prompts", caps)
+        self.assertEqual(len(replies[2]["result"]["resources"]), 2)
+        pricing_json = json.loads(replies[3]["result"]["contents"][0]["text"])
+        self.assertIn("gpt-5", pricing_json["models"])
+        self.assertIn("claude-sonnet-4-6", pricing_json["models"])
+        self.assertEqual(len(replies[4]["result"]["prompts"]), 2)
+        self.assertIn("repeat_limit=4", replies[5]["result"]["messages"][0]["content"]["text"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_file = Path(tmp) / "mcp.json"
+            cfg_file.write_text(json.dumps({"mcpServers": {"fs": {"command": "npx", "args": ["srv"]}}}), encoding="utf-8")
+            settings_file = Path(tmp) / "settings.json"
+            settings_file.write_text(json.dumps({"hooks": {}}), encoding="utf-8")
+            buf = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = buf
+                rc_doc = cli_main(
+                    [
+                        "doctor",
+                        "--configs",
+                        str(cfg_file),
+                        "--settings",
+                        str(settings_file),
+                        "--skip-sessions",
+                        "--json",
+                    ]
+                )
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(rc_doc, 0)
+            doc_out = json.loads(buf.getvalue())
+            self.assertEqual(doc_out["verdict"], "ACTION_NEEDED")
+            self.assertEqual(doc_out["unprotected_mcp_stdio_count"], 1)
+            self.assertFalse(doc_out["claude_hooks_protected"])
+            self.assertGreaterEqual(len(doc_out["recommendations"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
