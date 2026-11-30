@@ -27,3 +27,6 @@ Demo = "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-co
 
 [project.scripts]
 agent-cost-guard = "agent_cost_guard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agent_cost_guard*"]
