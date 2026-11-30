@@ -107,6 +107,10 @@ agent-cost-guard mcp-server
 agent-cost-guard doctor
 agent-cost-guard scan-sessions --html claude_audit.html
 
+# Quick CLI cost estimate or list all 32 built-in 2026 model rates:
+agent-cost-guard estimate gpt-5 --input-tokens 50000 --output-tokens 5000
+agent-cost-guard estimate --list-models
+
 # Auto-discover & audit existing Claude / Cursor / Windsurf / VS Code MCP configs:
 agent-cost-guard audit
 agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces

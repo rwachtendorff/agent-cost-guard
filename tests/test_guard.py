@@ -595,6 +595,23 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertFalse(doc_out["claude_hooks_protected"])
             self.assertGreaterEqual(len(doc_out["recommendations"]), 2)
 
+    def test_cli_estimate_and_list_models(self) -> None:
+        buf = io.StringIO()
+        old_stdout = sys.stdout
+        try:
+            sys.stdout = buf
+            rc1 = cli_main(["estimate", "gpt-5", "--input-tokens", "1000000", "--output-tokens", "100000", "--json"])
+            est_json = json.loads(buf.getvalue())
+            buf.truncate(0)
+            buf.seek(0)
+            rc2 = cli_main(["estimate", "--list-models", "--json"])
+            models_json = json.loads(buf.getvalue())
+        finally:
+            sys.stdout = old_stdout
+        self.assertEqual((rc1, rc2), (0, 0))
+        self.assertAlmostEqual(est_json["estimated_cost_usd"], 2.25, places=5)
+        self.assertGreaterEqual(models_json["count"], 30)
+
 
 if __name__ == "__main__":
     unittest.main()

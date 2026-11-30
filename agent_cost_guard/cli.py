@@ -17,7 +17,7 @@ from .config_wrap import (
 from .guard import GuardConfig, GuardError, SessionGuard
 from .mcp_proxy import run_mcp_stdio_proxy
 from .mcp_server import run_mcp_server
-from .pricing import MODEL_PRICING_PER_1M
+from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, resolve_pricing
 from .report_html import generate_html_report, load_jsonl_records
 from .session_scan import scan_claude_sessions
 
@@ -354,8 +354,60 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_estimate(args: argparse.Namespace) -> int:
+    if args.list_models:
+        rows = [
+            {
+                "model": model,
+                "input_usd_per_1m": rates[0],
+                "output_usd_per_1m": rates[1],
+            }
+            for model, rates in MODEL_PRICING_PER_1M.items()
+        ]
+        if args.json:
+            print(json.dumps({"models": rows, "count": len(rows)}, indent=2))
+        else:
+            print(f"Supported models ({len(rows)}):")
+            for r in rows:
+                print(
+                    f"  {r['model']:22s} in=${r['input_usd_per_1m']:.3f}/1M  "
+                    f"out=${r['output_usd_per_1m']:.3f}/1M"
+                )
+        return 0
+
+    if not args.model:
+        print("Error: provide a model name or pass --list-models", file=sys.stderr)
+        return 2
+
+    in_rate, out_rate = resolve_pricing(args.model)
+    cost = estimate_cost_usd(
+        args.model,
+        input_tokens=args.input_tokens,
+        output_tokens=args.output_tokens,
+        cached_input_tokens=args.cached_tokens,
+    )
+    payload = {
+        "model": args.model,
+        "input_tokens": args.input_tokens,
+        "output_tokens": args.output_tokens,
+        "cached_tokens": args.cached_tokens,
+        "input_usd_per_1m": in_rate,
+        "output_usd_per_1m": out_rate,
+        "estimated_cost_usd": cost,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(
+            f"{args.model}: ${cost:.6f} USD "
+            f"(in={args.input_tokens:,}, out={args.output_tokens:,}, cached={args.cached_tokens:,})"
+        )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cost-guard")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_demo = sub.add_parser("demo", help="Run a simulated loop-blocking demo and build HTML report")
@@ -460,6 +512,18 @@ def main(argv: list[str] | None = None) -> int:
     p_doc.add_argument("--skip-sessions", action="store_true", help="Skip scanning ~/.claude/projects sessions")
     p_doc.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     p_doc.set_defaults(func=_cmd_doctor)
+
+    p_est = sub.add_parser(
+        "estimate",
+        help="Estimate LLM turn cost in USD or list all built-in 2026 model rates",
+    )
+    p_est.add_argument("model", nargs="?", help="Model name (e.g. gpt-5, claude-sonnet-4-6, gemini-2.5-flash)")
+    p_est.add_argument("--input-tokens", type=int, default=10000, help="Input token count (default: 10000)")
+    p_est.add_argument("--output-tokens", type=int, default=1000, help="Output token count (default: 1000)")
+    p_est.add_argument("--cached-tokens", type=int, default=0, help="Cached input tokens (default: 0)")
+    p_est.add_argument("--list-models", action="store_true", help="List all supported models and USD/1M rates")
+    p_est.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    p_est.set_defaults(func=_cmd_estimate)
 
     args = parser.parse_args(argv)
     return args.func(args)
