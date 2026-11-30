@@ -146,16 +146,16 @@
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">v0.3.0 · Python 3.9+ · Zero Dependencies · MCP + .mcpb + Claude Code Plugin/Hooks · MIT Core</span>
+    <span class="badge">v0.4.0 · Python 3.9+ · Zero Dependencies · MCP + .mcpb + Claude Code Plugin/Hooks · MIT Core</span>
     <h1>Stop Runaway AI Agent Bills Before They Happen.</h1>
     <p class="lead">
-      <strong>AgentCostGuard</strong> is a deterministic 9.9µs circuit breaker, Claude Code <code>PreToolUse</code>/<code>PostToolUse</code> hook guard, native MCP server, and STDIO proxy:
+      <strong>AgentCostGuard</strong> is a deterministic 9.9µs circuit breaker, Claude Code <code>PreToolUse</code>/<code>PostToolUse</code> hook guard, retrospective session auditor, native MCP server, and STDIO proxy:
       hard USD/token caps, canonical SHA-256 retry &amp; ping-pong oscillation detection, prompt-injection scanning,
       and zero-CDN HTML audit reports.
     </p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener">Get Pro Policy &amp; MCP Pack — $7 USD</a>
-      <a class="btn btn-accent" href="https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.3.0/agent-cost-guard-mcp-0.3.0.mcpb" target="_blank" rel="noopener">Download 1-Click Claude Desktop (.mcpb)</a>
+      <a class="btn btn-accent" href="https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.4.0/agent-cost-guard-mcp-0.4.0.mcpb" target="_blank" rel="noopener">Download 1-Click Claude Desktop (.mcpb)</a>
       <a class="btn btn-secondary" href="https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html" target="_blank" rel="noopener">View Live Audit Report Demo</a>
       <a class="btn btn-secondary" href="https://github.com/rwachtendorff/agent-cost-guard" target="_blank" rel="noopener">GitHub Source</a>
     </div>
@@ -297,6 +297,9 @@ agent-cost-guard wrap-config --discover --repeat-limit 3 --log-dir ./mcp_traces
 # Install Claude Code PreToolUse/PostToolUse loop &amp; injection hooks in .claude/settings.json:
 agent-cost-guard install-hooks .claude/settings.json --write --backup
 
+# Retrospectively audit past Claude Code JSONL sessions for loops &amp; potential USD savings:
+agent-cost-guard scan-sessions --html claude_audit.html
+
 # In Python (works directly with OpenAI, Anthropic, or Gemini response objects/dicts):
 # guard.record_llm_response(response, tool_name="web_fetch", tool_args={"url": url})</pre>
 
@@ -334,7 +337,7 @@ agent-cost-guard install-hooks .claude/settings.json --write --backup
         <li>Drop-in sync &amp; async Python <strong>MCPToolGuardMiddleware</strong> with automatic turn accounting &amp; hard circuit breaking</li>
         <li>Extended <strong>15-vector prompt-injection &amp; secret-exfiltration test suite</strong></li>
         <li>Zero-dep <strong>PII &amp; Secret Redactor</strong> (<code>redact_secrets</code> / <code>redact_record</code>) for JSONL traces before audit sharing</li>
-        <li>Ready-to-paste <strong>Claude Desktop, Cursor &amp; Windsurf MCP config templates</strong> + FinOps Threshold Playbook + email support</li>
+        <li>Ready-to-paste <strong>Claude Desktop, Cursor &amp; Windsurf MCP config templates</strong> + live <code>claude_statusline.py</code> HUD + FinOps Threshold Playbook + email support</li>
       </ul>
       <p>
         <strong>Instant checkout ($7 USD via PayPal):</strong>
@@ -424,13 +427,16 @@ agent-cost-guard install-hooks .claude/settings.json --write --backup
         claudecode: `# 1. Install AgentCostGuard (Python 3.9+, zero dependencies)
 pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
 
-# 2. Register native MCP server in Claude Code
+# 2. Audit past Claude Code sessions (~/.claude/projects) for loops & USD savings
+agent-cost-guard scan-sessions --html claude_audit.html
+
+# 3. Register native MCP server in Claude Code
 claude mcp add agent-cost-guard -- agent-cost-guard mcp-server
 
-# 3. Protect built-in Bash/Edit/WebFetch tools with PreToolUse & PostToolUse hooks:
+# 4. Protect built-in Bash/Edit/WebFetch tools with PreToolUse & PostToolUse hooks:
 agent-cost-guard install-hooks .claude/settings.json --write --backup`,
         claudedesktop: `# Option A (1-Click Desktop Extension):
-# Download agent-cost-guard-mcp-0.3.0.mcpb from GitHub Releases and double-click to install.
+# Download agent-cost-guard-mcp-0.4.0.mcpb from GitHub Releases and double-click to install.
 
 # Option B (claude_desktop_config.json):
 {

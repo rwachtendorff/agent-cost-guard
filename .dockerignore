@@ -1,0 +1,10 @@
+.git/
+dist/
+pro_pack/
+__pycache__/
+*.pyc
+*.pyo
+*.jsonl
+*.html
+.pytest_cache/
+.claude/

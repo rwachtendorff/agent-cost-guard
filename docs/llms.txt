@@ -1,17 +1,18 @@
-# AgentCostGuard (`agent-cost-guard` v0.3.0)
+# AgentCostGuard (`agent-cost-guard` v0.4.0)
 
-> Zero-dependency Python 3.9+ circuit breaker, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse`), native MCP server (`.mcpb`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
+> Zero-dependency Python 3.9+ circuit breaker, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse`), retrospective session auditor (`scan-sessions`), native MCP server (`.mcpb` + `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
 
 - Repository: https://github.com/rwachtendorff/agent-cost-guard
 - Live Landing Page & Interactive Simulator: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
 - Live HTML Audit Demo: https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
-- 1-Click MCPB Desktop Extension (`v0.3.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.3.0/agent-cost-guard-mcp-0.3.0.mcpb
+- 1-Click MCPB Desktop Extension (`v0.4.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.4.0/agent-cost-guard-mcp-0.4.0.mcpb
 - License: MIT Core ($0 forever)
 
 ## Install & Quick Commands
 
 ```bash
 pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
+agent-cost-guard scan-sessions --html claude_audit.html
 claude mcp add agent-cost-guard -- agent-cost-guard mcp-server
 agent-cost-guard install-hooks .claude/settings.json --write --backup
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html

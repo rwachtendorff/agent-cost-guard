@@ -17,6 +17,7 @@ from .guard import GuardConfig, GuardError, SessionGuard
 from .mcp_proxy import run_mcp_stdio_proxy
 from .mcp_server import run_mcp_server
 from .report_html import generate_html_report, load_jsonl_records
+from .session_scan import scan_claude_sessions
 
 
 def _cmd_demo(args: argparse.Namespace) -> int:
@@ -211,6 +212,35 @@ def _cmd_install_hooks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_scan_sessions(args: argparse.Namespace) -> int:
+    report = scan_claude_sessions(
+        paths=args.paths or None,
+        repeat_limit=args.repeat_limit,
+        oscillation_window=args.oscillation_window,
+        limit=args.limit,
+        html_out=args.html,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(
+            f"Scanned {report['sessions_scanned']} session(s): "
+            f"total_cost=${report['total_cost_usd']:.4f} | "
+            f"loops_detected={report['total_loop_events']} | "
+            f"potential_savings=${report['potential_savings_usd']:.4f}"
+        )
+        for sess in report["sessions"][:10]:
+            print(
+                f"  - {sess['session_id']}: steps={sess['steps']} "
+                f"cost=${sess['total_cost_usd']:.4f} "
+                f"loops={sess['loop_events_count']} "
+                f"savings=${sess['potential_savings_usd']:.4f}"
+            )
+        if report.get("html_report"):
+            print(f"HTML audit report written to: {report['html_report']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent-cost-guard")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -292,6 +322,18 @@ def main(argv: list[str] | None = None) -> int:
     p_ihook.add_argument("--write", action="store_true", help="Write changes back to settings.json (default: stdout dry-run)")
     p_ihook.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
     p_ihook.set_defaults(func=_cmd_install_hooks)
+
+    p_scan = sub.add_parser(
+        "scan-sessions",
+        help="Retrospectively scan Claude Code (~/.claude/projects) or JSONL session logs for spend and loops",
+    )
+    p_scan.add_argument("paths", nargs="*", help="Optional JSONL files or directories (defaults to ~/.claude/projects)")
+    p_scan.add_argument("--repeat-limit", type=int, default=3)
+    p_scan.add_argument("--oscillation-window", type=int, default=6)
+    p_scan.add_argument("--limit", type=int, default=25)
+    p_scan.add_argument("--html", default=None, help="Optional output HTML audit report path")
+    p_scan.add_argument("--json", action="store_true", help="Output machine-readable JSON")
+    p_scan.set_defaults(func=_cmd_scan_sessions)
 
     args = parser.parse_args(argv)
     return args.func(args)

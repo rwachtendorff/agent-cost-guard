@@ -299,8 +299,18 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertEqual(rc, 0)
             replies = {json.loads(line)["id"]: json.loads(line) for line in cout.getvalue().splitlines() if line.strip()}
             self.assertEqual(replies[1]["result"]["serverInfo"]["name"], "agent-cost-guard")
+            self.assertIn("instructions", replies[1]["result"])
             tool_names = [t["name"] for t in replies[2]["result"]["tools"]]
-            self.assertEqual(tool_names, ["estimate_llm_cost", "scan_prompt_injection", "audit_mcp_config", "summarize_jsonl_trace"])
+            self.assertEqual(
+                tool_names,
+                [
+                    "estimate_llm_cost",
+                    "scan_prompt_injection",
+                    "audit_mcp_config",
+                    "summarize_jsonl_trace",
+                    "audit_claude_sessions",
+                ],
+            )
             self.assertAlmostEqual(replies[3]["result"]["structuredContent"]["estimated_cost_usd"], 0.45, places=5)
             self.assertFalse(replies[4]["result"]["structuredContent"]["safe"])
             self.assertEqual(replies[5]["result"]["structuredContent"]["audit"]["unprotected_stdio"], ["fs"])
@@ -332,7 +342,7 @@ class TestAgentCostGuard(unittest.TestCase):
             manifest = json.loads((extract_dir / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["manifest_version"], "0.3")
             self.assertEqual(manifest["version"], __version__)
-            self.assertEqual(len(manifest["tools"]), 4)
+            self.assertEqual(len(manifest["tools"]), 5)
             self.assertTrue((extract_dir / "icon.png").exists())
 
             payload = (
@@ -352,7 +362,7 @@ class TestAgentCostGuard(unittest.TestCase):
             lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
             self.assertEqual(len(lines), 2)
             self.assertEqual(lines[0]["result"]["serverInfo"]["version"], __version__)
-            self.assertEqual(len(lines[1]["result"]["tools"]), 4)
+            self.assertEqual(len(lines[1]["result"]["tools"]), 5)
 
     def test_claude_code_hooks_loop_injection_and_install_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -427,6 +437,49 @@ class TestAgentCostGuard(unittest.TestCase):
             self.assertEqual(len(saved["hooks"]["PreToolUse"]), 1)
             self.assertEqual(len(saved["hooks"]["PostToolUse"]), 1)
             self.assertTrue(settings_path.with_suffix(".json.bak").exists())
+
+    def test_scan_claude_sessions_detects_loops_and_savings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sess_file = Path(tmp) / "cc-demo-session.jsonl"
+            lines = []
+            for _ in range(4):
+                lines.append(
+                    json.dumps(
+                        {
+                            "type": "assistant",
+                            "timestamp": "2026-11-30T00:10:00Z",
+                            "message": {
+                                "model": "claude-sonnet-4-5-20250929",
+                                "usage": {
+                                    "input_tokens": 10_000,
+                                    "output_tokens": 1_000,
+                                    "cache_read_input_tokens": 2_000,
+                                },
+                                "content": [
+                                    {"type": "tool_use", "name": "Bash", "input": {"command": "pytest -q"}},
+                                ],
+                            },
+                        }
+                    )
+                )
+            sess_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            html_out = Path(tmp) / "claude_audit.html"
+            buf = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = buf
+                rc = cli_main(["scan-sessions", str(tmp), "--repeat-limit", "3", "--html", str(html_out), "--json"])
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["sessions_scanned"], 1)
+            self.assertEqual(payload["total_loop_events"], 1)
+            self.assertGreater(payload["total_cost_usd"], 0.1)
+            self.assertGreater(payload["potential_savings_usd"], 0.05)
+            self.assertEqual(payload["sessions"][0]["first_loop_step"], 3)
+            self.assertTrue(html_out.exists())
+            self.assertIn("blocked_tool", html_out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
