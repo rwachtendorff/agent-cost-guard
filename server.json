@@ -17,6 +17,13 @@
       "transport": {
         "type": "stdio"
       }
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/rwachtendorff/agent-cost-guard:0.5.0",
+      "transport": {
+        "type": "stdio"
+      }
     }
   ]
 }
