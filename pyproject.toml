@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-cost-guard"
-version = "0.6.0"
+version = "0.6.1"
 description = "Zero-dependency Python cost caps, loop detection, MCP stdio proxy, and tool guardrails for AI agents"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -23,10 +23,12 @@ classifiers = [
 [project.urls]
 Homepage = "https://rwachtendorff.github.io/agent-cost-guard/"
 Repository = "https://github.com/rwachtendorff/agent-cost-guard"
+PyPI = "https://pypi.org/project/agent-cost-guard/"
 Demo = "https://rwachtendorff.github.io/agent-cost-guard/demo-report.html"
 
 [project.scripts]
 agent-cost-guard = "agent_cost_guard.cli:main"
+agent-cost-guard-mcp = "agent_cost_guard.mcp_server:run_mcp_server"
 
 [tool.setuptools.packages.find]
 include = ["agent_cost_guard*"]

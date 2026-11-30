@@ -1,6 +1,7 @@
 # AgentCostGuard (`agent-cost-guard`)
 
 [![CI](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/agent-cost-guard.svg)](https://pypi.org/project/agent-cost-guard/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
 [![Listed on chen.media/mcp](https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg)](https://chen.media/mcp/github-rwachtendorff-agent-cost-guard)
@@ -11,9 +12,9 @@ Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
-- **Install:** `pip install git+https://github.com/rwachtendorff/agent-cost-guard.git`
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.0`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.0/agent-cost-guard-mcp-0.6.0.mcpb
+- **Install (PyPI):** `pip install agent-cost-guard` (or zero-install via `uvx agent-cost-guard mcp-server`)
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.1`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.1/agent-cost-guard-mcp-0.6.1.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/

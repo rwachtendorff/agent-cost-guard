@@ -1,21 +1,22 @@
-# AgentCostGuard (`agent-cost-guard` v0.6.0)
+# AgentCostGuard (`agent-cost-guard` v0.6.1)
 
-> Zero-dependency Python 3.9+ circuit breaker, 1-second `doctor` health check, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse` with live `--max-usd` session spend enforcement), retrospective session auditor (`scan-sessions`), native MCP server (5 tools + 2 resources + 2 prompts, `.mcpb` + GHCR `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
+> Zero-dependency Python 3.9+ circuit breaker, 1-second `doctor` health check, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse` with live `--max-usd` session spend enforcement), retrospective session auditor (`scan-sessions`), native MCP server (5 tools + 2 resources + 2 prompts, PyPI `uvx` + `.mcpb` + GHCR `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
 
+- PyPI Package: https://pypi.org/project/agent-cost-guard/ (`pip install agent-cost-guard` / `uvx agent-cost-guard mcp-server`)
 - Repository: https://github.com/rwachtendorff/agent-cost-guard
 - Live Landing Page & Interactive Simulator: https://rwachtendorff.github.io/agent-cost-guard/
 - Live HTML Audit Demo: https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
-- 1-Click MCPB Desktop Extension (`v0.6.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.0/agent-cost-guard-mcp-0.6.0.mcpb
-- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.0`
+- 1-Click MCPB Desktop Extension (`v0.6.1`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.1/agent-cost-guard-mcp-0.6.1.mcpb
+- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.1`
 - License: MIT Core ($0 forever)
 
 ## Install & Quick Commands
 
 ```bash
-pip install git+https://github.com/rwachtendorff/agent-cost-guard.git
+pip install agent-cost-guard
 agent-cost-guard doctor
 agent-cost-guard scan-sessions --html claude_audit.html
-claude mcp add agent-cost-guard -- agent-cost-guard mcp-server
+claude mcp add agent-cost-guard -- uvx agent-cost-guard mcp-server
 agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup
 agent-cost-guard demo --log demo_trace.jsonl --html demo_report.html
 agent-cost-guard audit

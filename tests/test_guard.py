@@ -612,6 +612,23 @@ class TestAgentCostGuard(unittest.TestCase):
         self.assertAlmostEqual(est_json["estimated_cost_usd"], 2.25, places=5)
         self.assertGreaterEqual(models_json["count"], 30)
 
+    def test_version_and_server_json_consistency(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        server_cfg = json.loads((root / "server.json").read_text(encoding="utf-8"))
+        plugin_cfg = json.loads((root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        pyproject_txt = (root / "pyproject.toml").read_text(encoding="utf-8")
+
+        self.assertEqual(server_cfg["version"], __version__)
+        self.assertEqual(plugin_cfg["version"], __version__)
+        self.assertIn(f'version = "{__version__}"', pyproject_txt)
+
+        reg_types = {pkg["registryType"]: pkg for pkg in server_cfg["packages"]}
+        self.assertEqual(set(reg_types.keys()), {"pypi", "mcpb", "oci"})
+        self.assertEqual(reg_types["pypi"]["identifier"], "agent-cost-guard")
+        self.assertEqual(reg_types["pypi"]["version"], __version__)
+        self.assertIn(__version__, reg_types["mcpb"]["identifier"])
+        self.assertTrue(reg_types["oci"]["identifier"].endswith(f":{__version__}"))
+
 
 if __name__ == "__main__":
     unittest.main()
