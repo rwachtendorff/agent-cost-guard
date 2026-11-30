@@ -24,7 +24,7 @@ jobs:
       - name: Read package version
         id: meta
         run: |
-          ver=$(python3 -c 'import re; print(re.search(r"\"([^\"]+)\"", open("agent_cost_guard/_version.py").read()).group(1))')
+          ver=$(python3 -c 'ns={}; exec(open("agent_cost_guard/_version.py").read(), ns); print(ns["__version__"])')
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "repo=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
