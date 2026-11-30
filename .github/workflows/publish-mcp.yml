@@ -36,6 +36,25 @@ jobs:
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
 
+      - name: Wait for PyPI package propagation
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+          ver = json.load(open("server.json"))["version"]
+          url = f"https://pypi.org/pypi/agent-cost-guard/{ver}/json"
+          for i in range(24):
+              try:
+                  with urllib.request.urlopen(url, timeout=10) as r:
+                      if r.status == 200:
+                          print(f"PyPI {ver} ready after {i*5}s")
+                          break
+              except Exception:
+                  pass
+              time.sleep(5)
+          else:
+              raise SystemExit(f"Timed out waiting for {url}")
+          PY
+
       - name: Authenticate to Official MCP Registry via GitHub OIDC
         run: ./mcp-publisher login github-oidc
 

@@ -1,4 +1,4 @@
-# AgentCostGuard (`agent-cost-guard` v0.6.1)
+# AgentCostGuard (`agent-cost-guard` v0.6.2)
 
 > Zero-dependency Python 3.9+ circuit breaker, 1-second `doctor` health check, Claude Code Plugin/Hooks (`PreToolUse`/`PostToolUse` with live `--max-usd` session spend enforcement), retrospective session auditor (`scan-sessions`), native MCP server (5 tools + 2 resources + 2 prompts, PyPI `uvx` + `.mcpb` + GHCR `Dockerfile`), and STDIO proxy for autonomous AI agents. Stops runaway token bills, infinite retry loops, ping-pong oscillations (`A <-> B`), and prompt-injection / secret-exfiltration patterns before they drain API budgets.
 
@@ -6,8 +6,8 @@
 - Repository: https://github.com/rwachtendorff/agent-cost-guard
 - Live Landing Page & Interactive Simulator: https://rwachtendorff.github.io/agent-cost-guard/
 - Live HTML Audit Demo: https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
-- 1-Click MCPB Desktop Extension (`v0.6.1`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.1/agent-cost-guard-mcp-0.6.1.mcpb
-- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.1`
+- 1-Click MCPB Desktop Extension (`v0.6.2`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.2/agent-cost-guard-mcp-0.6.2.mcpb
+- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.2`
 - License: MIT Core ($0 forever)
 
 ## Install & Quick Commands

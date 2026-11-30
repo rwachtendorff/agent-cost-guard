@@ -13,8 +13,8 @@ Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install (PyPI):** `pip install agent-cost-guard` (or zero-install via `uvx agent-cost-guard mcp-server`)
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.1`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.1/agent-cost-guard-mcp-0.6.1.mcpb
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.2`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.2/agent-cost-guard-mcp-0.6.2.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/
@@ -156,3 +156,5 @@ The core library above is MIT-licensed and free forever. If you want production-
 
 **Get it here ($7 USD via PayPal):** https://www.paypal.com/paypalme/rwachtendorff/7USD  
 *(Include your email in the PayPal note — or send your transaction ID to `rolando@wachtendorff.cl` — to receive the Pro Pack archive.)*
+
+<!-- mcp-name: io.github.rwachtendorff/agent-cost-guard -->

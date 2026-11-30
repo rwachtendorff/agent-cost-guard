@@ -628,6 +628,8 @@ class TestAgentCostGuard(unittest.TestCase):
         self.assertEqual(reg_types["pypi"]["version"], __version__)
         self.assertIn(__version__, reg_types["mcpb"]["identifier"])
         self.assertTrue(reg_types["oci"]["identifier"].endswith(f":{__version__}"))
+        readme_txt = (root / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"mcp-name: {server_cfg['name']}", readme_txt)
 
 
 if __name__ == "__main__":
