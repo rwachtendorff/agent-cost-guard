@@ -3,6 +3,9 @@
 [![CI](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
+[![Listed on chen.media/mcp](https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg)](https://chen.media/mcp/github-rwachtendorff-agent-cost-guard)
+
+Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 
 **Zero-dependency Python circuit breaker for autonomous AI agents & MCP tool loops.**
 
