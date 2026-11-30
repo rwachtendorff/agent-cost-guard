@@ -16,8 +16,8 @@ Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`
 - **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.0/agent-cost-guard-mcp-0.6.0.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
-- **Live Project Page & Interactive Simulator:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html
-- **Live HTML Audit Demo:** https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html
+- **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/
+- **Live HTML Audit Demo:** https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
 - **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
 
 ## Why this exists

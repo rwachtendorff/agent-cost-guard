@@ -58,7 +58,7 @@ def build_manifest(version: str) -> dict:
             "type": "git",
             "url": "https://github.com/rwachtendorff/agent-cost-guard.git",
         },
-        "homepage": "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html",
+        "homepage": "https://rwachtendorff.github.io/agent-cost-guard/",
         "documentation": "https://github.com/rwachtendorff/agent-cost-guard#readme",
         "support": "https://github.com/rwachtendorff/agent-cost-guard/issues",
         "icon": "icon.png",

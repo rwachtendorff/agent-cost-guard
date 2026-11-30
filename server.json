@@ -8,7 +8,7 @@
     "url": "https://github.com/rwachtendorff/agent-cost-guard",
     "source": "github"
   },
-  "websiteUrl": "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html",
+  "websiteUrl": "https://rwachtendorff.github.io/agent-cost-guard/",
   "packages": [
     {
       "registryType": "mcpb",

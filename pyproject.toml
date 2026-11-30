@@ -21,9 +21,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/index.html"
+Homepage = "https://rwachtendorff.github.io/agent-cost-guard/"
 Repository = "https://github.com/rwachtendorff/agent-cost-guard"
-Demo = "https://htmlpreview.github.io/?https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/demo-report.html"
+Demo = "https://rwachtendorff.github.io/agent-cost-guard/demo-report.html"
 
 [project.scripts]
 agent-cost-guard = "agent_cost_guard.cli:main"
