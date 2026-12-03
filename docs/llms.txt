@@ -1,4 +1,4 @@
-# AgentCostGuard (`agent-cost-guard` v0.7.0)
+# AgentCostGuard (`agent-cost-guard` v0.7.1)
 
 > Zero-dependency Python 3.9+ circuit breaker, transactional FinOps ledger (`reserve_budget` / `commit_reservation` + SQLite WAL multi-agent `SharedBudgetPool`), defense-in-depth security engine (Unicode/Base64/Hex normalization, secret/PII redaction, scoped `PolicyRule`s, MCP `tools/list` SHA-256 rug-pull pinning), lock-safe Claude Code Hooks (`PreToolUse`/`PostToolUse`), native MCP server (PyPI `uvx` + `.mcpb` + GHCR `Dockerfile`), and STDIO proxy.
 
@@ -8,8 +8,8 @@
 - Live HTML Audit Demo: https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
 - Architecture & Security Guarantees: https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/ARCHITECTURE_AND_SECURITY.md
 - Competitive Matrix & Tiers: https://github.com/rwachtendorff/agent-cost-guard/blob/main/docs/COMPETITIVE_AND_TIERS.md
-- 1-Click MCPB Desktop Extension (`v0.7.0`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.0/agent-cost-guard-mcp-0.7.0.mcpb
-- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.0`
+- 1-Click MCPB Desktop Extension (`v0.7.1`): https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.1/agent-cost-guard-mcp-0.7.1.mcpb
+- Container Image (GHCR): `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.1`
 - License: MIT Core ($0 forever)
 
 ## Install & Quick Commands

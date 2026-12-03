@@ -26,14 +26,14 @@
   <h1>AgentCostGuard — Execution, FinOps &amp; Security Audit</h1>
   <div class="sub">Source: demo_trace.jsonl · Sessions: 1 · Cached tokens: 0 · Reasoning tokens: 0 · Warn/Observe events: 0 · Estimated/Fallback MCP cost: $0.0000</div>
   <div class="grid">
-    <div class="card"><div class="label">Provider-Reported Spend</div><div class="val">$0.0018</div></div>
+    <div class="card"><div class="label">Provider-Reported Spend</div><div class="val">$0.0051</div></div>
     <div class="card"><div class="label">Total Tokens</div><div class="val">8,540</div></div>
     <div class="card"><div class="label">Recorded Steps</div><div class="val">4</div></div>
     <div class="card"><div class="label">Blocked Loops / Alerts</div><div class="val warn">1</div></div>
   </div>
   <div class="cols">
     <div>
-      <table><thead><tr><th>Model</th><th>Spend (USD)</th></tr></thead><tbody><tr><td>gemini-2.5-flash</td><td>$0.001794</td></tr></tbody></table>
+      <table><thead><tr><th>Model</th><th>Spend (USD)</th></tr></thead><tbody><tr><td>gemini-2.5-flash</td><td>$0.005070</td></tr></tbody></table>
     </div>
     <div>
       <table><thead><tr><th>Tool</th><th>Invocations</th></tr></thead><tbody><tr><td>fetch_url</td><td>3</td></tr>
@@ -42,10 +42,10 @@
   </div>
   <table>
     <thead><tr><th>Session</th><th>Step</th><th>Model</th><th>Tool</th><th>Tokens</th><th>Cost</th><th>Status</th><th>Note</th></tr></thead>
-    <tbody><tr class=""><td>demo-agent-run</td><td>1</td><td>gemini-2.5-flash</td><td>search_docs</td><td>1,550</td><td>$0.000390</td><td>ok</td><td></td></tr>
-<tr class=""><td>demo-agent-run</td><td>2</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,220</td><td>$0.000522</td><td>ok</td><td></td></tr>
-<tr class=""><td>demo-agent-run</td><td>3</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,280</td><td>$0.000423</td><td>ok</td><td></td></tr>
-<tr class="alert"><td>demo-agent-run</td><td>4</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,490</td><td>$0.000459</td><td>blocked_tool</td><td>[demo-agent-run] Loop detected: &#x27;fetch_url&#x27; called 3 consecutive times with identical arguments (fetch_url#0ac8bbb7988e).</td></tr></tbody>
+    <tbody><tr class=""><td>demo-agent-run</td><td>1</td><td>gemini-2.5-flash</td><td>search_docs</td><td>1,550</td><td>$0.001235</td><td>ok</td><td></td></tr>
+<tr class=""><td>demo-agent-run</td><td>2</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,220</td><td>$0.001590</td><td>ok</td><td></td></tr>
+<tr class=""><td>demo-agent-run</td><td>3</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,280</td><td>$0.001080</td><td>ok</td><td></td></tr>
+<tr class="alert"><td>demo-agent-run</td><td>4</td><td>gemini-2.5-flash</td><td>fetch_url</td><td>2,490</td><td>$0.001165</td><td>blocked_tool</td><td>[demo-agent-run] Loop detected: &#x27;fetch_url&#x27; called 3 consecutive times with identical arguments (fetch_url#0ac8bbb7988e).</td></tr></tbody>
   </table>
 </div>
 </body>

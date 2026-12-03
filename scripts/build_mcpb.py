@@ -112,6 +112,10 @@ def build_mcpb(out_path: Path, version: str = __version__) -> tuple[Path, str]:
         _add_bytes(zf, "server/main.py", ENTRY_SCRIPT.encode("utf-8"), mode=0o755)
         for py_file in sorted(pkg_dir.glob("*.py")):
             _add_bytes(zf, f"server/agent_cost_guard/{py_file.name}", py_file.read_bytes())
+        data_dir = pkg_dir / "data"
+        if data_dir.is_dir():
+            for data_file in sorted(data_dir.glob("*.json")):
+                _add_bytes(zf, f"server/agent_cost_guard/data/{data_file.name}", data_file.read_bytes())
 
     digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
     return out_path, digest

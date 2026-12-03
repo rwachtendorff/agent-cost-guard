@@ -14,8 +14,8 @@ Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install (PyPI):** `pip install agent-cost-guard` (or zero-install via `uvx agent-cost-guard mcp-server`)
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.0`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.0/agent-cost-guard-mcp-0.7.0.mcpb
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.1`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.1/agent-cost-guard-mcp-0.7.1.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/
@@ -31,7 +31,7 @@ Most agent frameworks make it easy to start a tool loop, and surprisingly easy t
 
 - **Preventive Budget Ledger & Multi-Agent Pools (`reserve_budget` / `SharedBudgetPool`):** Reserves worst-case USD, token, step, and concurrency capacity *before* dispatching provider calls, reconciles actual spend afterward, and coordinates concurrent threads/processes atomically via **SQLite WAL** (`BEGIN IMMEDIATE`).
 - **Explicit Cost Attribution & Deduplication:** Separates `provider_usage` vs `mcp_traffic_estimate` vs `unbilled` transport, preserves already-incurred spend when a subsequent tool/output is blocked, and deduplicates repeated deliveries by `event_id`.
-- **Versioned Provider-Aware Pricing Catalog (`2026-12-01`):** Differentiated cache read/write multipliers (Anthropic `0.10x`/`1.25x`, Gemini `0.25x` + `thoughts_token_count`, OpenAI `0.10x–0.50x`), `standard`/`batch`/`flex` modalities, and configurable policies for unknown models (`error`, `warn_conservative`, `fallback_conservative`).
+- **Versioned Provider-Aware Pricing Catalog (`2026-12-03`):** Externalized in `agent_cost_guard/data/pricing_catalog.json` with differentiated cache read/write multipliers (Anthropic `0.10x`/`1.25x`, Gemini 2.5 `0.10x` + `thoughts_token_count`, OpenAI `0.05x–0.50x` + `reasoning_tokens`), `standard`/`batch`/`flex` modalities, and configurable policies for unknown models (`error`, `strict`, `warn_conservative`, `fallback_conservative`).
 - **Multi-Pattern Loop & Stagnation Detection (`LoopDetectedError`):** Identical consecutive repeats, `K`-step cycles (`A->B->C->A->B->C`), quasi-identical retries (ignoring volatile keys like `timestamp`/`attempt`), sliding-window tool storms, and repeated-outcome lack-of-progress detection.
 - **Defense-in-Depth Security Engine (`security.py`):** Invisible Unicode & `NFKC` normalization, Base64/Hex/URL de-obfuscation, weighted prompt-injection scoring (`block` / `warn` / `observe` modes), deterministic secret & Luhn-validated PII detection/redaction, scoped `PolicyRule` authorization, and MCP `tools/list` SHA-256 pinning (`ToolCatalogVerifier`) against tool poisoning and rug-pulls.
 - **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`):** Reserves in-flight capacity for simultaneous `tools/call` requests, inspects `tools/list`, scans arguments & outputs, and enforces token/USD/concurrency caps.
@@ -111,7 +111,7 @@ agent-cost-guard mcp-server
 agent-cost-guard doctor
 agent-cost-guard scan-sessions --html claude_audit.html
 
-# Quick CLI cost estimate or list all 34 built-in 2026 model rates:
+# Quick CLI cost estimate or list all 50 built-in 2026 model rates:
 agent-cost-guard estimate gpt-5 --input-tokens 50000 --output-tokens 5000
 agent-cost-guard estimate --list-models
 

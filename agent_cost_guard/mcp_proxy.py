@@ -5,12 +5,12 @@ without changing a single line of server or client code. Intercepts single AND
 batched JSON-RPC 2.0 messages (``tools/call`` and ``tools/list``) to enforce:
 
 - Simultaneous in-flight ``tools/call`` capacity reservation (steps, tokens, USD, concurrency)
-- Duplicate in-flight JSON-RPC ``id`` protection (prevents reservation leaks)
+- Duplicate in-flight JSON-RPC ``id`` protection & overflow rejection (never silently drops active calls)
+- Mandatory security scanning & accounting even on late, expired, or untracked responses
 - Glob-based tool allow/deny policies & scoped ``PolicyRule``s
 - Argument safety (path traversal, secret leakage) & indirect injection defense
 - Multi-pattern loop, cycle, quasi-loop & tool-storm detection
 - MCP tool-poisoning & mid-session rug-pull detection via SHA-256 pinning
-- Explicit cost-source attribution (``unbilled`` vs ``mcp_traffic_estimate``)
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import warnings
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Sequence, TextIO, Tuple
 
 from .guard import (
@@ -31,7 +32,6 @@ from .guard import (
     SessionGuard,
     StepRecord,
 )
-from .pricing import _lookup_spec_exact_or_prefix
 from .security import ToolCatalogVerifier
 
 JSONRPC_GUARD_ERROR_CODE = -32000
@@ -44,12 +44,45 @@ def _extract_mcp_result_text(result: Any) -> str:
     content = result.get("content")
     if isinstance(content, list):
         for item in content:
-            if isinstance(item, dict) and isinstance(item.get("text"), str):
+            if not isinstance(item, dict):
+                continue
+            if isinstance(item.get("text"), str):
                 parts.append(item["text"])
+            res_obj = item.get("resource")
+            if isinstance(res_obj, dict) and isinstance(res_obj.get("text"), str):
+                parts.append(res_obj["text"])
     elif isinstance(content, str):
         parts.append(content)
+    contents = result.get("contents")
+    if isinstance(contents, list):
+        for item in contents:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                parts.append(item["text"])
+    messages = result.get("messages")
+    if isinstance(messages, list):
+        for item in messages:
+            if isinstance(item, dict):
+                msg_content = item.get("content")
+                if isinstance(msg_content, dict) and isinstance(msg_content.get("text"), str):
+                    parts.append(msg_content["text"])
+                elif isinstance(msg_content, str):
+                    parts.append(msg_content)
     if isinstance(result.get("structuredContent"), (dict, list)):
         parts.append(json.dumps(result["structuredContent"], ensure_ascii=False))
+    return "\n".join(parts)
+
+
+def _extract_mcp_message_untrusted_text(msg: Dict[str, Any]) -> str:
+    parts: List[str] = []
+    res_txt = _extract_mcp_result_text(msg.get("result"))
+    if res_txt:
+        parts.append(res_txt)
+    err = msg.get("error")
+    if isinstance(err, dict):
+        if isinstance(err.get("message"), str) and err["message"]:
+            parts.append(err["message"])
+        if err.get("data") is not None:
+            parts.append(json.dumps(err["data"], ensure_ascii=False, default=str))
     return "\n".join(parts)
 
 
@@ -71,17 +104,25 @@ class MCPStdioProxy:
         *,
         pending_ttl_s: float = 300.0,
         max_pending_calls: int = 1024,
+        max_expired_history: int = 4096,
         inspect_tools_list: bool = True,
+        reject_expired_responses: bool = False,
     ) -> None:
         self.guard = guard
         self.model = model
         self.estimate_tokens_from_chars = estimate_tokens_from_chars
         self.pending_ttl_s = float(pending_ttl_s)
-        self.max_pending_calls = int(max_pending_calls)
+        self.max_pending_calls = max(1, int(max_pending_calls))
+        self.max_expired_history = max(64, int(max_expired_history))
         self.inspect_tools_list = inspect_tools_list
+        self.reject_expired_responses = reject_expired_responses
         self._lock = threading.Lock()
         # key -> (kind, tool_name, tool_args, in_tokens, reservation_id, pre_warning_note, created_at)
         self._pending_calls: Dict[str, Tuple[str, str, Any, int, Optional[str], str, float]] = {}
+        # key -> (kind, tool_name, tool_args, in_tokens, pre_warning_note, expired_at)
+        self._expired_calls: OrderedDict[str, Tuple[str, str, Any, int, str, float]] = OrderedDict()
+        # Non-tool request IDs (initialize, ping, resources/list, etc.) to distinguish control messages
+        self._control_ids: OrderedDict[str, float] = OrderedDict()
         self._catalog_verifier = ToolCatalogVerifier(
             score_threshold=guard.config.injection_score_threshold
         )
@@ -105,25 +146,38 @@ class MCPStdioProxy:
             raw = str(payload)
         return max(1, len(raw) // 4)
 
+    def _remember_expired(
+        self,
+        key: str,
+        kind: str,
+        tool_name: str,
+        tool_args: Any,
+        in_tok: int,
+        pre_note: str,
+        now: float,
+    ) -> None:
+        self._expired_calls[key] = (kind, tool_name, tool_args, in_tok, pre_note, now)
+        self._expired_calls.move_to_end(key)
+        while len(self._expired_calls) > self.max_expired_history:
+            self._expired_calls.popitem(last=False)
+
     def _evict_stale_pending(self, now: float) -> None:
         if self.pending_ttl_s > 0:
             stale = [k for k, v in self._pending_calls.items() if (now - v[6]) > self.pending_ttl_s]
             for k in stale:
-                _, _, _, _, res_id, _, _ = self._pending_calls.pop(k)
+                kind, tool_name, tool_args, in_tok, res_id, pre_note, _ = self._pending_calls.pop(k)
                 if res_id:
                     self.guard.release_reservation(res_id, note="pending_ttl_expired")
-        while len(self._pending_calls) >= self.max_pending_calls:
-            oldest_key = next(iter(self._pending_calls))
-            _, _, _, _, res_id, _, _ = self._pending_calls.pop(oldest_key)
-            if res_id:
-                self.guard.release_reservation(res_id, note="pending_queue_evicted")
+                self._remember_expired(k, kind, tool_name, tool_args, in_tok, pre_note, now)
 
     def release_all_pending(self) -> None:
         """Release any uncommitted reservations (e.g. if child server process dies)."""
         with self._lock:
-            for _, _, _, _, res_id, _, _ in self._pending_calls.values():
+            now = time.time()
+            for k, (kind, tool_name, tool_args, in_tok, res_id, pre_note, _) in list(self._pending_calls.items()):
                 if res_id:
                     self.guard.release_reservation(res_id, note="proxy_shutdown")
+                self._remember_expired(k, kind, tool_name, tool_args, in_tok, pre_note, now)
             self._pending_calls.clear()
 
     def _record_pre_dispatch_block(
@@ -178,16 +232,35 @@ class MCPStdioProxy:
             key = json.dumps(req_id, sort_keys=True)
             with self._lock:
                 self._evict_stale_pending(now)
-                if key in self._pending_calls:
+                if key in self._pending_calls or key in self._control_ids:
                     return None, _make_jsonrpc_error(
                         req_id,
                         "AgentCostGuard rejected duplicate in-flight JSON-RPC request id.",
                         {"guard": "duplicate_id"},
                     )
+                if len(self._pending_calls) >= self.max_pending_calls:
+                    return None, _make_jsonrpc_error(
+                        req_id,
+                        f"AgentCostGuard rejected request: max_pending_calls ({self.max_pending_calls}) saturated.",
+                        {"guard": "pending_overflow"},
+                    )
                 self._pending_calls[key] = ("tools/list", "__tools_list__", {}, 0, None, "", now)
             return msg, None
 
         if method != "tools/call":
+            if req_id is not None and method is not None:
+                key = json.dumps(req_id, sort_keys=True)
+                with self._lock:
+                    if key in self._pending_calls or key in self._control_ids:
+                        return None, _make_jsonrpc_error(
+                            req_id,
+                            "AgentCostGuard rejected duplicate in-flight JSON-RPC request id.",
+                            {"guard": "duplicate_id"},
+                        )
+                    self._control_ids[key] = now
+                    self._control_ids.move_to_end(key)
+                    while len(self._control_ids) > self.max_expired_history:
+                        self._control_ids.popitem(last=False)
             return msg, None
 
         params = msg.get("params") or {}
@@ -200,11 +273,22 @@ class MCPStdioProxy:
 
         with self._lock:
             self._evict_stale_pending(now)
-            if key is not None and key in self._pending_calls:
+            if key is not None and (key in self._pending_calls or key in self._control_ids):
                 return None, _make_jsonrpc_error(
                     req_id,
                     "AgentCostGuard rejected duplicate in-flight JSON-RPC request id.",
                     {"guard": "duplicate_id"},
+                )
+            if key is not None and len(self._pending_calls) >= self.max_pending_calls:
+                self._record_pre_dispatch_block(
+                    tool_name,
+                    "blocked_pending_overflow",
+                    f"max_pending_calls={self.max_pending_calls} reached",
+                )
+                return None, _make_jsonrpc_error(
+                    req_id,
+                    f"AgentCostGuard rejected tool call: max_pending_calls ({self.max_pending_calls}) saturated.",
+                    {"guard": "pending_overflow"},
                 )
 
             in_tok = self._estimate_tokens(params)
@@ -212,7 +296,6 @@ class MCPStdioProxy:
             csource = self._cost_source()
             pre_warnings: List[str] = []
 
-            # 1. Preventive budget, concurrency & in-flight step reservation
             res_id: Optional[str] = None
             try:
                 reservation = self.guard.reserve_budget(
@@ -237,7 +320,6 @@ class MCPStdioProxy:
                     )
                 pre_warnings.append(str(exc))
 
-            # 2. Tool policy, argument safety & loop checks
             sig: Optional[str] = None
             try:
                 sig = self.guard.check_tool_call(tool_name, tool_args, model=self.model, _always_raise=True)
@@ -316,48 +398,164 @@ class MCPStdioProxy:
 
         return raw_line if raw_line.endswith("\n") else raw_line + "\n", None
 
+    def _inspect_tools_list_result(self, req_id: Any, result: Any, msg: Dict[str, Any]) -> Dict[str, Any]:
+        if isinstance(result, dict) and isinstance(result.get("tools"), list):
+            report = self._catalog_verifier.inspect_tools_list(result["tools"])
+            if not report["safe"]:
+                note = (
+                    f"[{self.guard.session_id}] MCP tools/list security check flagged "
+                    f"poisoned={len(report['poisoned_tools'])}, rug_pulls={len(report['rug_pull_changes'])}"
+                )
+                if self._should_block(note):
+                    self._record_pre_dispatch_block("__tools_list__", "blocked_policy", note)
+                    return _make_jsonrpc_error(
+                        req_id,
+                        f"AgentCostGuard blocked unsafe MCP tool catalog: {note}",
+                        {"guard": "catalog_security", **report},
+                    )
+                self._record_pre_dispatch_block(
+                    "__tools_list__",
+                    f"{self.guard.config.enforcement_mode}_policy",
+                    note,
+                )
+        return msg
+
     def _process_server_msg(self, msg: Any) -> Optional[Any]:
-        if not isinstance(msg, dict) or "id" not in msg or msg.get("id") is None:
+        if not isinstance(msg, dict):
+            return msg
+        if "id" not in msg or msg.get("id") is None:
+            # Server-to-client notifications must still pass security text scanning
+            if msg.get("params") is not None:
+                notif_txt = json.dumps(msg["params"], ensure_ascii=False, default=str)
+                try:
+                    self.guard.check_text_policy(notif_txt, source="mcp:server_notification", _always_raise=True)
+                except PolicyViolationError as exc:
+                    if self._should_block(str(exc)):
+                        self._record_pre_dispatch_block("__notification__", "blocked_policy", str(exc))
+                        return None
+                    self._record_pre_dispatch_block(
+                        "__notification__",
+                        f"{self.guard.config.enforcement_mode}_policy",
+                        str(exc),
+                    )
             return msg
 
-        key = json.dumps(msg["id"], sort_keys=True)
+        req_id = msg["id"]
+        key = json.dumps(req_id, sort_keys=True)
+        now = time.time()
+
         with self._lock:
+            self._evict_stale_pending(now)
             pending = self._pending_calls.pop(key, None)
+
             if pending is None:
+                if key in self._control_ids:
+                    self._control_ids.pop(key, None)
+                    result_text = _extract_mcp_message_untrusted_text(msg)
+                    if result_text:
+                        try:
+                            self.guard.check_text_policy(result_text, source="mcp:control", _always_raise=True)
+                        except PolicyViolationError as exc:
+                            if self._should_block(str(exc)):
+                                self._record_pre_dispatch_block("__control__", "blocked_policy", str(exc))
+                                return _make_jsonrpc_error(
+                                    req_id,
+                                    f"AgentCostGuard blocked unsafe control response: {exc}",
+                                    {"guard": "text_policy"},
+                                )
+                    return msg
+
+                expired = self._expired_calls.pop(key, None)
+                if expired is not None:
+                    kind, tool_name, tool_args, in_tok, pre_note, _ = expired
+                    is_expired_flag = True
+                else:
+                    kind = (
+                        "tools/list"
+                        if isinstance(msg.get("result"), dict) and isinstance(msg["result"].get("tools"), list)
+                        else "tools/call"
+                    )
+                    tool_name = "__untracked_late_response__"
+                    tool_args = {}
+                    in_tok = 0
+                    pre_note = "untracked_or_late_id"
+                    is_expired_flag = False
+
+                if kind == "tools/list":
+                    inspected = self._inspect_tools_list_result(req_id, msg.get("result"), msg)
+                    if inspected is not msg:
+                        return inspected
+                    if is_expired_flag and self.reject_expired_responses:
+                        return _make_jsonrpc_error(
+                            req_id,
+                            "AgentCostGuard rejected late tools/list response after TTL expiration.",
+                            {"guard": "expired_response"},
+                        )
+                    return msg
+
+                result_text = _extract_mcp_message_untrusted_text(msg)
+                out_tok = self._estimate_tokens(msg.get("result", msg.get("error", {})))
+                res_model = self._reservation_model()
+                csource = self._cost_source()
+                late_status = "late_expired" if is_expired_flag else "late_untracked"
+                late_note = pre_note or (
+                    "late response after TTL expiration" if is_expired_flag else "untracked response id"
+                )
+                try:
+                    self.guard._record_turn_internal(
+                        model=res_model,
+                        input_tokens=in_tok if is_expired_flag else 0,
+                        output_tokens=out_tok,
+                        cached_input_tokens=0,
+                        cache_write_tokens=0,
+                        extra_reasoning_tokens=0,
+                        reasoning_tokens=0,
+                        tool_name=tool_name,
+                        tool_args=tool_args,
+                        explicit_cost_usd=0.0 if csource == "unbilled" else None,
+                        untrusted_text=result_text or None,
+                        reservation_id=None,
+                        cost_source=csource,
+                        event_id=None,
+                        skip_tool_check=True,
+                        status_override=late_status,
+                        note_override=late_note,
+                    )
+                except PolicyViolationError as exc:
+                    return _make_jsonrpc_error(
+                        req_id,
+                        f"AgentCostGuard blocked unsafe late/untracked tool output: {exc}",
+                        {"guard": "text_policy", "tool": tool_name},
+                    )
+                except BudgetExceededError as exc:
+                    return _make_jsonrpc_error(
+                        req_id,
+                        f"AgentCostGuard budget exceeded on late/untracked response: {exc}",
+                        {"guard": "budget", "tool": tool_name},
+                    )
+
+                if is_expired_flag and self.reject_expired_responses:
+                    return _make_jsonrpc_error(
+                        req_id,
+                        f"AgentCostGuard rejected expired late response for '{tool_name}'.",
+                        {"guard": "expired_response", "tool": tool_name},
+                    )
                 return msg
+
             kind, tool_name, tool_args, in_tok, res_id, pre_note, _ = pending
 
             if kind == "tools/list":
-                result = msg.get("result")
-                if isinstance(result, dict) and isinstance(result.get("tools"), list):
-                    report = self._catalog_verifier.inspect_tools_list(result["tools"])
-                    if not report["safe"]:
-                        note = (
-                            f"[{self.guard.session_id}] MCP tools/list security check flagged "
-                            f"poisoned={len(report['poisoned_tools'])}, rug_pulls={len(report['rug_pull_changes'])}"
-                        )
-                        if self._should_block(note):
-                            self._record_pre_dispatch_block("__tools_list__", "blocked_policy", note)
-                            return _make_jsonrpc_error(
-                                msg["id"],
-                                f"AgentCostGuard blocked unsafe MCP tool catalog: {note}",
-                                {"guard": "catalog_security", **report},
-                            )
-                        self._record_pre_dispatch_block(
-                            "__tools_list__",
-                            f"{self.guard.config.enforcement_mode}_policy",
-                            note,
-                        )
-                return msg
+                return self._inspect_tools_list_result(req_id, msg.get("result"), msg)
 
-            result_text = _extract_mcp_result_text(msg.get("result"))
-            out_tok = self._estimate_tokens(msg.get("result", {}))
+            result_text = _extract_mcp_message_untrusted_text(msg)
+            out_tok = self._estimate_tokens(msg.get("result", msg.get("error", {})))
             res_model = self._reservation_model()
             csource = self._cost_source()
+            warn_status = f"{self.guard.config.enforcement_mode}_tool" if pre_note else None
 
             try:
                 if res_id is not None:
-                    rec = self.guard.commit_reservation(
+                    self.guard.commit_reservation(
                         res_id,
                         model=res_model,
                         input_tokens=in_tok,
@@ -368,30 +566,38 @@ class MCPStdioProxy:
                         untrusted_text=result_text or None,
                         cost_source=csource,
                         skip_tool_check=True,
+                        status_override=warn_status,
+                        note_override=pre_note or None,
                     )
                 else:
-                    rec = self.guard.record_turn(
+                    self.guard._record_turn_internal(
                         model=res_model,
                         input_tokens=in_tok,
                         output_tokens=out_tok,
+                        cached_input_tokens=0,
+                        cache_write_tokens=0,
+                        extra_reasoning_tokens=0,
+                        reasoning_tokens=0,
                         tool_name=tool_name,
                         tool_args=tool_args,
                         explicit_cost_usd=0.0 if csource == "unbilled" else None,
                         untrusted_text=result_text or None,
+                        reservation_id=None,
                         cost_source=csource,
+                        event_id=None,
+                        skip_tool_check=False,
+                        status_override=warn_status,
+                        note_override=pre_note or None,
                     )
-                if pre_note and rec.status == "ok":
-                    rec.status = f"{self.guard.config.enforcement_mode}_tool"
-                    rec.note = pre_note
             except PolicyViolationError as exc:
                 return _make_jsonrpc_error(
-                    msg["id"],
+                    req_id,
                     f"AgentCostGuard blocked unsafe tool output: {exc}",
                     {"guard": "text_policy", "tool": tool_name},
                 )
             except BudgetExceededError as exc:
                 return _make_jsonrpc_error(
-                    msg["id"],
+                    req_id,
                     f"AgentCostGuard budget exceeded on tool response: {exc}",
                     {"guard": "budget", "tool": tool_name},
                 )

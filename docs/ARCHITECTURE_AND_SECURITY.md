@@ -1,4 +1,4 @@
-# Architecture & Defense-in-Depth Security (`v0.7.0`)
+# Architecture & Defense-in-Depth Security (`v0.7.1`)
 
 ## 1. Runtime Architecture
 

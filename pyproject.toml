@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-cost-guard"
-version = "0.7.0"
+version = "0.7.1"
 description = "Zero-dependency Python circuit breaker, preventive FinOps ledger, and MCP security guardrails for AI agents"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,3 +32,6 @@ agent-cost-guard-mcp = "agent_cost_guard.mcp_server:run_mcp_server"
 
 [tool.setuptools.packages.find]
 include = ["agent_cost_guard*"]
+
+[tool.setuptools.package-data]
+agent_cost_guard = ["data/*.json"]

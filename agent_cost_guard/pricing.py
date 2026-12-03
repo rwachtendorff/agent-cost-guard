@@ -1,26 +1,13 @@
-"""Versioned, provider-aware LLM token pricing registry (USD per 1M tokens).
-
-Includes catalog version, effective dates, official vendor pricing URLs,
-differentiated cache read/write multipliers, modality rates (standard/batch/flex),
-and configurable policies for unknown models.
-"""
+"""Externalized, versioned LLM token pricing registry loaded from data/pricing_catalog.json."""
 
 from __future__ import annotations
 
+import json
 import re
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, Literal, Optional, Tuple
-
-PRICING_CATALOG_VERSION = "2026-12-01"
-
-PRICING_CATALOG_SOURCES: Dict[str, str] = {
-    "openai": "https://openai.com/api/pricing/",
-    "anthropic": "https://www.anthropic.com/pricing",
-    "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
-    "deepseek": "https://api-docs.deepseek.com/quick_start/pricing",
-    "local": "self-hosted://zero-api-cost",
-}
 
 UnknownModelPolicy = Literal[
     "error",
@@ -32,6 +19,8 @@ PricingModality = Literal["standard", "batch", "flex"]
 
 DEFAULT_CONSERVATIVE_RATES: Tuple[float, float] = (15.00, 75.00)
 
+_CATALOG_PATH = Path(__file__).resolve().parent / "data" / "pricing_catalog.json"
+
 
 @dataclass(frozen=True)
 class ModelRateSpec:
@@ -40,122 +29,58 @@ class ModelRateSpec:
     cached_read_discount: float = 0.25
     cache_write_multiplier: float = 1.0
     provider: str = "unknown"
-    effective_date: str = PRICING_CATALOG_VERSION
+    effective_date: str = ""
     source_url: str = ""
     batch_discount: float = 0.50
-    flex_discount: float = 0.50
+    flex_discount: float = 1.0
     supports_reasoning: bool = False
 
 
-MODEL_RATE_SPECS: Dict[str, ModelRateSpec] = {
-    # Google Gemini (cached context read = 0.25x standard input; thoughts billed at output rate)
-    "gemini-2.5-pro": ModelRateSpec(
-        1.25, 10.00, 0.25, 1.0, "gemini", "2026-11-01", PRICING_CATALOG_SOURCES["gemini"], 0.50, 0.50, True
-    ),
-    "gemini-2.5-flash": ModelRateSpec(
-        0.15, 0.60, 0.25, 1.0, "gemini", "2026-11-01", PRICING_CATALOG_SOURCES["gemini"], 0.50, 0.50, True
-    ),
-    "gemini-2.5-flash-lite": ModelRateSpec(
-        0.10, 0.40, 0.25, 1.0, "gemini", "2026-11-01", PRICING_CATALOG_SOURCES["gemini"], 0.50, 0.50, False
-    ),
-    "gemini-2.0-flash": ModelRateSpec(
-        0.10, 0.40, 0.25, 1.0, "gemini", "2026-11-01", PRICING_CATALOG_SOURCES["gemini"], 0.50, 1.0, False
-    ),
-    "gemini-2.0-flash-lite": ModelRateSpec(
-        0.075, 0.30, 0.25, 1.0, "gemini", "2026-11-01", PRICING_CATALOG_SOURCES["gemini"], 0.50, 1.0, False
-    ),
-    # OpenAI (GPT-5/4.1 cached read = 0.10x/0.25x, GPT-4o/o-series = 0.50x; batch/flex = 0.50x)
-    "gpt-5": ModelRateSpec(
-        1.25, 10.00, 0.10, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 0.50, True
-    ),
-    "gpt-5-mini": ModelRateSpec(
-        0.25, 2.00, 0.10, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 0.50, True
-    ),
-    "gpt-5-nano": ModelRateSpec(
-        0.05, 0.40, 0.10, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 0.50, True
-    ),
-    "gpt-4.1": ModelRateSpec(
-        2.00, 8.00, 0.25, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, False
-    ),
-    "gpt-4.1-mini": ModelRateSpec(
-        0.40, 1.60, 0.25, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, False
-    ),
-    "gpt-4.1-nano": ModelRateSpec(
-        0.10, 0.40, 0.25, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, False
-    ),
-    "gpt-4o": ModelRateSpec(
-        2.50, 10.00, 0.50, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, False
-    ),
-    "gpt-4o-mini": ModelRateSpec(
-        0.15, 0.60, 0.50, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, False
-    ),
-    "o4-mini": ModelRateSpec(
-        1.10, 4.40, 0.25, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 0.50, True
-    ),
-    "o3": ModelRateSpec(
-        2.00, 8.00, 0.25, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 0.50, True
-    ),
-    "o3-mini": ModelRateSpec(
-        1.10, 4.40, 0.50, 1.0, "openai", "2026-11-01", PRICING_CATALOG_SOURCES["openai"], 0.50, 1.0, True
-    ),
-    # Anthropic (prompt cache read = 0.10x input; 5m cache write = 1.25x input; batch = 0.50x)
-    "claude-opus-4-6": ModelRateSpec(
-        5.00, 25.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-sonnet-4-6": ModelRateSpec(
-        3.00, 15.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-opus-4-5": ModelRateSpec(
-        5.00, 25.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-opus-4-1": ModelRateSpec(
-        15.00, 75.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-opus-4": ModelRateSpec(
-        15.00, 75.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-sonnet-4-5": ModelRateSpec(
-        3.00, 15.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-sonnet-4": ModelRateSpec(
-        3.00, 15.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-haiku-4-5": ModelRateSpec(
-        1.00, 5.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, False
-    ),
-    "claude-3.7-sonnet": ModelRateSpec(
-        3.00, 15.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-3-7-sonnet": ModelRateSpec(
-        3.00, 15.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, True
-    ),
-    "claude-3.5-haiku": ModelRateSpec(
-        0.80, 4.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, False
-    ),
-    "claude-3-5-haiku": ModelRateSpec(
-        0.80, 4.00, 0.10, 1.25, "anthropic", "2026-11-01", PRICING_CATALOG_SOURCES["anthropic"], 0.50, 1.0, False
-    ),
-    # DeepSeek
-    "deepseek-chat": ModelRateSpec(
-        0.27, 1.10, 0.25, 1.0, "deepseek", "2026-11-01", PRICING_CATALOG_SOURCES["deepseek"], 0.50, 1.0, False
-    ),
-    "deepseek-reasoner": ModelRateSpec(
-        0.55, 2.19, 0.25, 1.0, "deepseek", "2026-11-01", PRICING_CATALOG_SOURCES["deepseek"], 0.50, 1.0, True
-    ),
-    # Local / Self-hosted defaults (explicit zero API cost)
-    "local/llama": ModelRateSpec(
-        0.0, 0.0, 1.0, 1.0, "local", PRICING_CATALOG_VERSION, PRICING_CATALOG_SOURCES["local"], 1.0, 1.0, False
-    ),
-    "local/qwen": ModelRateSpec(
-        0.0, 0.0, 1.0, 1.0, "local", PRICING_CATALOG_VERSION, PRICING_CATALOG_SOURCES["local"], 1.0, 1.0, False
-    ),
-    "ollama/llama": ModelRateSpec(
-        0.0, 0.0, 1.0, 1.0, "local", PRICING_CATALOG_VERSION, PRICING_CATALOG_SOURCES["local"], 1.0, 1.0, False
-    ),
-    "ollama/qwen": ModelRateSpec(
-        0.0, 0.0, 1.0, 1.0, "local", PRICING_CATALOG_VERSION, PRICING_CATALOG_SOURCES["local"], 1.0, 1.0, False
-    ),
-}
+def load_pricing_catalog(
+    catalog_path: Optional[str | Path] = None,
+) -> Tuple[str, str, Dict[str, str], Dict[str, ModelRateSpec]]:
+    """Load and validate the externalized JSON pricing catalog."""
+    target = Path(catalog_path) if catalog_path is not None else _CATALOG_PATH
+    raw = json.loads(target.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or not isinstance(raw.get("models"), dict):
+        raise ValueError(f"Invalid pricing catalog JSON at {target}")
+
+    version = str(raw.get("catalog_version") or "unknown")
+    validated_at = str(raw.get("validated_at_utc") or "")
+    sources = {str(k): str(v) for k, v in (raw.get("sources") or {}).items()}
+    specs: Dict[str, ModelRateSpec] = {}
+    for model_name, entry in raw["models"].items():
+        if not isinstance(entry, dict):
+            raise ValueError(f"Invalid model spec for '{model_name}' in {target}")
+        in_r = float(entry["input_usd_per_1m"])
+        out_r = float(entry["output_usd_per_1m"])
+        c_disc = float(entry.get("cached_read_discount", 0.25))
+        c_write = float(entry.get("cache_write_multiplier", 1.0))
+        b_disc = float(entry.get("batch_discount", 0.50))
+        f_disc = float(entry.get("flex_discount", 1.0))
+        if in_r < 0 or out_r < 0 or c_disc < 0 or c_write < 0 or b_disc < 0 or f_disc < 0:
+            raise ValueError(f"Negative pricing parameter for '{model_name}' in {target}")
+        specs[str(model_name).strip().lower()] = ModelRateSpec(
+            input_usd_per_1m=in_r,
+            output_usd_per_1m=out_r,
+            cached_read_discount=c_disc,
+            cache_write_multiplier=c_write,
+            provider=str(entry.get("provider") or "unknown"),
+            effective_date=str(entry.get("effective_date") or version),
+            source_url=str(entry.get("source_url") or sources.get(str(entry.get("provider") or ""), "")),
+            batch_discount=b_disc,
+            flex_discount=f_disc,
+            supports_reasoning=bool(entry.get("supports_reasoning", False)),
+        )
+    return version, validated_at, sources, specs
+
+
+(
+    PRICING_CATALOG_VERSION,
+    PRICING_VALIDATED_AT_UTC,
+    PRICING_CATALOG_SOURCES,
+    MODEL_RATE_SPECS,
+) = load_pricing_catalog()
 
 MODEL_PRICING_PER_1M: Dict[str, Tuple[float, float]] = {
     name: (spec.input_usd_per_1m, spec.output_usd_per_1m)
@@ -338,9 +263,10 @@ def estimate_cost_usd(
 
 
 def get_pricing_catalog_metadata() -> Dict[str, object]:
-    """Return versioned catalog metadata including sources, effective dates, and model count."""
+    """Return versioned catalog metadata including sources, validation timestamp, and model count."""
     return {
         "catalog_version": PRICING_CATALOG_VERSION,
+        "validated_at_utc": PRICING_VALIDATED_AT_UTC,
         "model_count": len(MODEL_RATE_SPECS),
         "sources": dict(PRICING_CATALOG_SOURCES),
     }

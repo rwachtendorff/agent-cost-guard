@@ -144,7 +144,7 @@ class StepRecord:
 class LedgerEntry:
     entry_id: str
     timestamp_utc: float
-    action: Literal["reserve", "commit", "release", "record", "deduplicated"]
+    action: Literal["reserve", "commit", "release", "record", "deduplicated", "expire_reap"]
     session_id: str
     scope_id: str
     reservation_id: Optional[str]
@@ -203,6 +203,7 @@ class SharedBudgetPool:
         *,
         scope_id: str = "global",
         max_concurrent_requests: int = 0,
+        reservation_ttl_s: float = 300.0,
         db_path: Optional[str | Path] = None,
     ) -> None:
         if max_cost_usd < 0 or max_total_tokens < 0:
@@ -211,11 +212,12 @@ class SharedBudgetPool:
         self.max_total_tokens = int(max_total_tokens)
         self.scope_id = scope_id
         self.max_concurrent_requests = int(max_concurrent_requests)
+        self.reservation_ttl_s = float(reservation_ttl_s)
         self.db_path = Path(db_path).expanduser() if db_path else None
         self._lock = threading.RLock()
         self._spent_usd: float = 0.0
         self._spent_tokens: int = 0
-        self._reservations: Dict[str, Tuple[float, int]] = {}
+        self._reservations: Dict[str, Tuple[float, int, float]] = {}
         self._seen_events: Deque[str] = deque(maxlen=4096)
         self._seen_event_set: set[str] = set()
         self._ledger: Deque[LedgerEntry] = deque(maxlen=2000)
@@ -300,7 +302,7 @@ class SharedBudgetPool:
 
     def _record_mem_ledger(
         self,
-        action: Literal["reserve", "commit", "release", "record", "deduplicated"],
+        action: Literal["reserve", "commit", "release", "record", "deduplicated", "expire_reap"],
         session_id: str,
         reservation_id: Optional[str],
         delta_usd: float,
@@ -325,6 +327,59 @@ class SharedBudgetPool:
             )
         )
 
+    def reap_stale_reservations(self, ttl_s: Optional[float] = None) -> int:
+        """Recover/expire orphaned reservations older than ttl_s (e.g. after worker crash)."""
+        eff_ttl = self.reservation_ttl_s if ttl_s is None else float(ttl_s)
+        if eff_ttl < 0:
+            return 0
+        now = time.time()
+        cutoff = now - eff_ttl
+        reaped = 0
+        if self.db_path is not None:
+            with self._lock:
+                conn = self._connect()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    rows = conn.execute(
+                        "SELECT reservation_id, reserved_usd, reserved_tokens FROM pool_reservations "
+                        "WHERE scope_id = ? AND created_at <= ?",
+                        (self.scope_id, cutoff),
+                    ).fetchall()
+                    for rid, rusd, rtok in rows:
+                        conn.execute("DELETE FROM pool_reservations WHERE reservation_id = ?", (rid,))
+                        conn.execute(
+                            "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                f"led-{uuid.uuid4().hex[:12]}",
+                                now,
+                                "expire_reap",
+                                "recovery",
+                                self.scope_id,
+                                rid,
+                                -float(rusd),
+                                -int(rtok),
+                                "unbilled",
+                                0,
+                                f"ttl>{eff_ttl}s",
+                            ),
+                        )
+                        reaped += 1
+                    conn.execute("COMMIT")
+                finally:
+                    conn.close()
+                return reaped
+
+        with self._lock:
+            stale = [rid for rid, (_, _, created) in self._reservations.items() if created <= cutoff]
+            for rid in stale:
+                rusd, rtok, _ = self._reservations.pop(rid)
+                self._record_mem_ledger(
+                    "expire_reap", "recovery", rid, -rusd, -rtok, "unbilled", 0, f"ttl>{eff_ttl}s"
+                )
+                reaped += 1
+            return reaped
+
     def reserve(
         self,
         estimated_usd: float,
@@ -334,6 +389,8 @@ class SharedBudgetPool:
         cost_source: CostSource = "provider_usage",
     ) -> str:
         """Atomically reserve USD/tokens from the shared pool before an LLM/tool call."""
+        if self.reservation_ttl_s > 0:
+            self.reap_stale_reservations()
         res_id = f"res-{uuid.uuid4().hex[:12]}"
         est_usd = max(0.0, float(estimated_usd))
         est_tok = max(0, int(estimated_tokens))
@@ -408,7 +465,7 @@ class SharedBudgetPool:
                     f"[pool:{self.scope_id}] Shared token budget exceeded "
                     f"({self._spent_tokens + reserved_tok + est_tok} > {self.max_total_tokens})."
                 )
-            self._reservations[res_id] = (est_usd, est_tok)
+            self._reservations[res_id] = (est_usd, est_tok, now)
             self._record_mem_ledger("reserve", session_id, res_id, est_usd, est_tok, cost_source, 0)
             return res_id
 
@@ -565,6 +622,8 @@ class SharedBudgetPool:
             return list(self._ledger)[-limit:]
 
     def status(self) -> Dict[str, Any]:
+        if self.reservation_ttl_s > 0:
+            self.reap_stale_reservations()
         if self.db_path is not None:
             with self._lock:
                 conn = self._connect()
@@ -760,6 +819,7 @@ class SessionGuard:
                 "recent_quasi_sigs": list(self._recent_quasi_sigs),
                 "recent_tools": list(self._recent_tools),
                 "recent_outcomes": list(self._recent_outcomes),
+                "active_reservation_ids": list(self._active_reservations.keys()),
                 "saved_at_utc": time.time(),
             }
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -776,7 +836,7 @@ class SessionGuard:
         *,
         shared_pool: Optional[SharedBudgetPool] = None,
     ) -> "SessionGuard":
-        """Restore a SessionGuard from ``config.state_path`` if it exists, otherwise start fresh."""
+        """Restore a SessionGuard from ``config.state_path`` and release orphaned crash reservations."""
         guard = cls(session_id=session_id, config=config, shared_pool=shared_pool)
         if guard.config.state_path:
             p = Path(guard.config.state_path)
@@ -804,6 +864,11 @@ class SessionGuard:
                         guard._recent_quasi_sigs.extend(data.get("recent_quasi_sigs") or [])
                         guard._recent_tools.extend(data.get("recent_tools") or [])
                         guard._recent_outcomes.extend(data.get("recent_outcomes") or [])
+                        orphan_ids = data.get("active_reservation_ids") or []
+                        if orphan_ids and shared_pool is not None:
+                            for rid in orphan_ids:
+                                shared_pool.release(str(rid), session_id=session_id, note="crash_recovery_orphan")
+                            guard.save_state()
                 except Exception:
                     pass
         return guard
@@ -937,6 +1002,8 @@ class SessionGuard:
             )
             self._active_reservations[res_id] = reservation
             self._append_ledger("reserve", res_id, worst_usd, worst_tokens, cost_source, self.step_count)
+            if self.config.state_path:
+                self.save_state()
             return reservation
 
     def release_reservation(self, reservation_id: str, note: str = "released") -> None:
@@ -947,6 +1014,8 @@ class SessionGuard:
                 if self.shared_pool is not None:
                     self.shared_pool.release(res.reservation_id, session_id=self.session_id, note=note)
                 self._append_ledger("release", res.reservation_id, -res.reserved_usd, -res.reserved_tokens, "unbilled", self.step_count, note)
+                if self.config.state_path:
+                    self.save_state()
 
     def commit_reservation(
         self,
@@ -966,6 +1035,8 @@ class SessionGuard:
         cost_source: Optional[CostSource] = None,
         event_id: Optional[str] = None,
         skip_tool_check: bool = False,
+        status_override: Optional[str] = None,
+        note_override: Optional[str] = None,
     ) -> StepRecord:
         """Reconcile a prior reservation with actual usage and run turn guardrails."""
         with self._lock:
@@ -991,6 +1062,8 @@ class SessionGuard:
                     cost_source=resolved_source,
                     event_id=event_id,
                     skip_tool_check=skip_tool_check,
+                    status_override=status_override,
+                    note_override=note_override,
                 )
             finally:
                 if reservation_id in self._active_reservations:
@@ -1205,6 +1278,8 @@ class SessionGuard:
         cost_source: CostSource,
         event_id: Optional[str],
         skip_tool_check: bool,
+        status_override: Optional[str] = None,
+        note_override: Optional[str] = None,
     ) -> StepRecord:
         # Idempotent event_id deduplication across SDK/proxy/hook layers
         if event_id and self.config.deduplicate_event_ids and event_id in self._seen_events:
@@ -1216,6 +1291,8 @@ class SessionGuard:
             self._append_ledger(
                 "deduplicated", reservation_id, 0.0, 0, cost_source, self.step_count, f"event_id={event_id}"
             )
+            if self.config.state_path:
+                self.save_state()
             return self._seen_events[event_id]
 
         # Estimate cost BEFORE mutating step_count or popping active reservation (prevents state corruption on KeyError)
@@ -1235,9 +1312,6 @@ class SessionGuard:
         eff_output_tokens = output_tokens + extra_reasoning_tokens
         step_total_tokens = input_tokens + eff_output_tokens
 
-        if reservation_id:
-            self._active_reservations.pop(reservation_id, None)
-
         if self.shared_pool is not None:
             pool_committed = self.shared_pool.commit(
                 reservation_id,
@@ -1248,11 +1322,15 @@ class SessionGuard:
                 step_index=self.step_count + 1,
                 event_id=event_id if self.config.deduplicate_event_ids else None,
             )
+            if reservation_id:
+                self._active_reservations.pop(reservation_id, None)
             if not pool_committed:
                 self.deduplicated_events += 1
                 self._append_ledger(
                     "deduplicated", reservation_id, 0.0, 0, cost_source, self.step_count, f"pool_event_id={event_id}"
                 )
+                if self.config.state_path:
+                    self.save_state()
                 return StepRecord(
                     step_index=self.step_count,
                     timestamp_utc=time.time(),
@@ -1270,6 +1348,8 @@ class SessionGuard:
                     agent_id=self.config.agent_id,
                     org_id=self.config.org_id,
                 )
+        elif reservation_id:
+            self._active_reservations.pop(reservation_id, None)
 
         self.step_count += 1
 
@@ -1295,8 +1375,8 @@ class SessionGuard:
             self.step_count,
         )
 
-        status = "ok"
-        note = ""
+        status = status_override or "ok"
+        note = note_override or ""
         error_to_raise: Optional[GuardError] = None
         sig: Optional[str] = None
 

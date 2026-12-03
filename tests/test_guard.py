@@ -33,7 +33,7 @@ from agent_cost_guard.cli import main as cli_main
 class TestAgentCostGuard(unittest.TestCase):
     def test_cost_estimation_and_custom_registration(self) -> None:
         cost = estimate_cost_usd("gemini-2.5-flash", input_tokens=1_000_000, output_tokens=500_000)
-        self.assertAlmostEqual(cost, 0.45, places=5)
+        self.assertAlmostEqual(cost, 1.55, places=5)
         register_model_pricing("custom-test-model", 2.0, 4.0)
         self.assertAlmostEqual(estimate_cost_usd("custom-test-model", 500_000, 250_000), 2.0, places=5)
 
@@ -315,7 +315,7 @@ class TestAgentCostGuard(unittest.TestCase):
                 self.assertIn("title", tool_def)
                 self.assertTrue(tool_def["annotations"]["readOnlyHint"])
                 self.assertFalse(tool_def["annotations"]["destructiveHint"])
-            self.assertAlmostEqual(replies[3]["result"]["structuredContent"]["estimated_cost_usd"], 0.45, places=5)
+            self.assertAlmostEqual(replies[3]["result"]["structuredContent"]["estimated_cost_usd"], 1.55, places=5)
             self.assertFalse(replies[4]["result"]["structuredContent"]["safe"])
             self.assertEqual(replies[5]["result"]["structuredContent"]["audit"]["unprotected_stdio"], ["fs"])
             self.assertEqual(replies[6]["result"]["structuredContent"]["blocked_count"], 1)

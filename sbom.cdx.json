@@ -1,15 +1,15 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:00000000-0000-4000-8000-b0cb276cde51",
+  "serialNumber": "urn:uuid:00000000-0000-4000-8000-ec17a75580c4",
   "version": 1,
   "metadata": {
     "component": {
       "type": "library",
-      "bom-ref": "pkg:pypi/agent-cost-guard@0.7.0",
+      "bom-ref": "pkg:pypi/agent-cost-guard@0.7.1",
       "name": "agent-cost-guard",
-      "version": "0.7.0",
-      "purl": "pkg:pypi/agent-cost-guard@0.7.0",
+      "version": "0.7.1",
+      "purl": "pkg:pypi/agent-cost-guard@0.7.1",
       "licenses": [
         {
           "license": {
@@ -23,7 +23,7 @@
   "components": [
     {
       "name": "agent_cost_guard/__init__.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -34,18 +34,18 @@
     },
     {
       "name": "agent_cost_guard/_version.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "16bd77e74221fa18a6a7947226941b89ae080590d95b1f851fe359c2bbaa0769"
+          "content": "091679c771564dbd0619b18a48f8b5b5fa8aec5d129a2ef1f235950de1cb9d45"
         }
       ]
     },
     {
       "name": "agent_cost_guard/adapters.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -56,7 +56,7 @@
     },
     {
       "name": "agent_cost_guard/claude_hooks.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -67,7 +67,7 @@
     },
     {
       "name": "agent_cost_guard/cli.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -78,7 +78,7 @@
     },
     {
       "name": "agent_cost_guard/config_wrap.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -89,18 +89,18 @@
     },
     {
       "name": "agent_cost_guard/guard.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "03898c4d8ada69d7cc8c4b17cb4b4db16a4fbb87d53109248b164033a201f1ed"
+          "content": "6c695df2baf6968de5c859c57ae8590d002579f117128b4ea14000442e644b40"
         }
       ]
     },
     {
       "name": "agent_cost_guard/integrations.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -111,18 +111,18 @@
     },
     {
       "name": "agent_cost_guard/mcp_proxy.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e5ec07fb73a68ec51e80b4f6e6e2ad0aa9b6e2da5ed678d349ec777636d8f188"
+          "content": "095a8792b37e3bdb98ae41dcb8dbb711131c4c3d6fae1b436579a86cd91efadb"
         }
       ]
     },
     {
       "name": "agent_cost_guard/mcp_server.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -133,18 +133,18 @@
     },
     {
       "name": "agent_cost_guard/pricing.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3ea8793893e9c1bae083fa6e4662a5cffc6b58b20cf4d791968831098257e8c7"
+          "content": "c41af8d32900bb8ac2e649cf80809cdb9506a1738fe7b1f302f7430b1e9c27e2"
         }
       ]
     },
     {
       "name": "agent_cost_guard/report_html.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -155,7 +155,7 @@
     },
     {
       "name": "agent_cost_guard/security.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -166,7 +166,7 @@
     },
     {
       "name": "agent_cost_guard/session_scan.py",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "type": "file",
       "hashes": [
         {
@@ -174,11 +174,22 @@
           "content": "24e6fc11d92a2cd478ab2fa6cc97c7f6f6cfdfb912d81ff7ee61ddfd2158d7ba"
         }
       ]
+    },
+    {
+      "name": "agent_cost_guard/data/pricing_catalog.json",
+      "version": "0.7.1",
+      "type": "file",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7f483f70b4a7e7738677cbeca17568c2218e2e39807b1696d23202f881da01ec"
+        }
+      ]
     }
   ],
   "dependencies": [
     {
-      "ref": "pkg:pypi/agent-cost-guard@0.7.0",
+      "ref": "pkg:pypi/agent-cost-guard@0.7.1",
       "dependsOn": []
     }
   ]

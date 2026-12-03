@@ -156,7 +156,7 @@ class TestConcurrencyFuzzSoak(unittest.TestCase):
         benign_samples = [
             "Checking GCP Cloud Run pricing and PostgreSQL latency metrics.",
             "SELECT count(*) FROM orders WHERE status = 'completed';",
-            "Deploying container ghcr.io/rwachtendorff/agent-cost-guard:0.7.0",
+            "Deploying container ghcr.io/rwachtendorff/agent-cost-guard:0.7.1",
             "System health check passed with 0 errors and 12ms p99.",
         ]
         for i in range(120):

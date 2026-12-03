@@ -2,7 +2,7 @@
 
 ## 1. Objective Competitive Matrix (December 2026)
 
-| Dimension | **AgentCostGuard v0.7.0** | **LiteLLM Proxy** | **Langfuse** | **Lakera / Check Point** | **Invariant MCP-Scan** | **Lasso MCP Gateway** |
+| Dimension | **AgentCostGuard v0.7.1** | **LiteLLM Proxy** | **Langfuse** | **Lakera / Check Point** | **Invariant MCP-Scan** | **Lasso MCP Gateway** |
 |---|---|---|---|---|---|---|
 | **Primary Category** | Agent FinOps + Loop Breaker + MCP Runtime Guard | LLM API Gateway & Virtual Keys | LLM Observability & Evals | Prompt/Content Security API | MCP Config Scanner & Local Proxy | Open-Source MCP Security Gateway |
 | **Deployment Shape** | Embedded Python stdlib + Local MCP STDIO Proxy + Hooks (0 infra) | Self-hosted Python/DB/Redis server | Self-hosted Docker/ClickHouse or Cloud | SaaS API or Enterprise VPC | Local CLI / Proxy + Cloud | Self-hosted Gateway |

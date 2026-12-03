@@ -28,6 +28,18 @@ def build_sbom(version: str = __version__) -> dict:
                 "hashes": [{"alg": "SHA-256", "content": digest}],
             }
         )
+    data_dir = pkg_dir / "data"
+    if data_dir.is_dir():
+        for df in sorted(data_dir.glob("*.json")):
+            digest = hashlib.sha256(df.read_bytes()).hexdigest()
+            file_hashes.append(
+                {
+                    "name": f"agent_cost_guard/data/{df.name}",
+                    "version": version,
+                    "type": "file",
+                    "hashes": [{"alg": "SHA-256", "content": digest}],
+                }
+            )
 
     return {
         "bomFormat": "CycloneDX",
