@@ -346,20 +346,36 @@ agent-cost-guard scan-sessions --html claude_audit.html
     </table>
 
     <div class="pro-box">
-      <h2>Pro Production Policy &amp; MCP Pack — $7 USD</h2>
-      <p>Want drop-in production presets and extended security coverage on top of the MIT core? The Pro Pack includes:</p>
+      <h2>Pro Production Policy &amp; Fleet Pack — $7 USD (One-Time)</h2>
+      <p>Save a single $40–$200 runaway loop once and the Pro Pack pays for itself 5&times;–25&times; over. Built on top of the MIT core, it ships ready-to-drop production assets:</p>
       <ul>
-        <li>Pre-tuned JSON policy profiles for <strong>Gemini 2.5</strong>, <strong>GPT-4o / 4.1</strong>, <strong>Claude 3.7 / 4</strong>, and local Ollama models</li>
+        <li>Pre-tuned JSON policy profiles for <strong>Gemini 2.5</strong>, <strong>GPT-4o / 4.1</strong>, <strong>Claude 3.7 / 4</strong>, <code>claude_code_strict</code>, and local Ollama models</li>
+        <li><strong>MultiAgentFleetGuard</strong> (<code>enterprise_policies.py</code>): shared SQLite-WAL budget pools + scoped <code>PolicyRule</code>s + executive FinOps Markdown reports</li>
         <li>Drop-in sync &amp; async Python <strong>MCPToolGuardMiddleware</strong> with automatic turn accounting &amp; hard circuit breaking</li>
-        <li>Extended <strong>15-vector prompt-injection &amp; secret-exfiltration test suite</strong></li>
-        <li>Zero-dep <strong>PII &amp; Secret Redactor</strong> (<code>redact_secrets</code> / <code>redact_record</code>) for JSONL traces before audit sharing</li>
-        <li>Ready-to-paste <strong>Claude Desktop, Cursor &amp; Windsurf MCP config templates</strong> + live <code>claude_statusline.py</code> HUD + FinOps Threshold Playbook + email support</li>
+        <li>Extended <strong>15-vector prompt-injection &amp; secret-exfiltration test suite</strong> + zero-dep <strong>PII &amp; Secret Redactor</strong> (<code>redact_secrets</code> / <code>redact_record</code>)</li>
+        <li>Ready-to-paste <strong>Claude Desktop, Cursor &amp; Windsurf MCP templates</strong> + live <code>claude_statusline.py</code> HUD + FinOps Threshold Playbook + direct email support</li>
       </ul>
-      <p>
-        <strong>Instant checkout ($7 USD via PayPal):</strong>
-        <a href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener" style="color: var(--accent);">https://www.paypal.com/paypalme/rwachtendorff/7USD</a>
-        <br />
-        <small style="color: var(--muted);">Include your email address in the PayPal payment note (or email <code>rolando@wachtendorff.cl</code> with your PayPal transaction ID) to receive the Pro Pack archive.</small>
+      <pre style="margin:14px 0;">from pro import MCPToolGuardMiddleware, redact_record
+from pro.enterprise_policies import MultiAgentFleetGuard, MultiAgentFleetSpec
+
+# 1. Wrap any MCP tool with a pre-tuned production profile
+mw = MCPToolGuardMiddleware.from_profile("prod-run", "claude_3_7_4_prod", raise_on_block=False)
+safe_fetch = mw.wrap_sync("fetch_url", raw_fetch_url)
+
+# 2. Enforce a shared USD cap across multiple concurrent workers
+fleet = MultiAgentFleetGuard(MultiAgentFleetSpec(fleet_id="prod", total_budget_usd=5.00))</pre>
+      <div class="cta-row" style="margin:14px 0 10px;">
+        <a class="btn btn-primary" href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener">Pay $7 USD via PayPal</a>
+        <a class="btn btn-accent" href="mailto:rolando@wachtendorff.cl?subject=AgentCostGuard%20Pro%20Pack%20v0.7.1%20(%247%20USD)%20-%20Delivery&amp;body=Hi%20Rolando%2C%0A%0APayPal%20Transaction%20ID%3A%20%0ADelivery%20Email%3A%20%0A%0AThanks!">Send Transaction ID (1-Click Email)</a>
+      </div>
+      <p style="margin:0;">
+        <small style="color: var(--muted);">
+          Artifact: <code>agent-cost-guard-pro-v0.7.1.zip</code> · Verified SHA-256: <code>08594588ea8a5f763bd63218f57d2718eb0111283924a16fa14d6ad5e7e7e35f</code> (9/9 Pro Pack tests passing). Include your email in the PayPal note or click <em>Send Transaction ID</em> above.
+        </small>
+      </p>
+      <hr style="border:none; border-top:1px solid rgba(255,255,255,0.12); margin:18px 0;" />
+      <p style="margin:0; font-size:0.95rem;">
+        <strong>First 5 Real-World Case Studies (Free Pro Pack Exchange):</strong> Run <code>agent-cost-guard scan-sessions --html audit.html</code> on your real Claude Code / agent logs. Share anonymized USD savings + honest feedback with <a href="mailto:rolando@wachtendorff.cl?subject=AgentCostGuard%20Case%20Study%20%2F%20Feedback" style="color: var(--accent);">rolando@wachtendorff.cl</a> (or open a <a href="https://github.com/rwachtendorff/agent-cost-guard/issues" style="color: var(--accent);">GitHub Issue</a>) to receive the Pro Pack free.
       </p>
     </div>
 
@@ -367,10 +383,11 @@ agent-cost-guard scan-sessions --html claude_audit.html
       Built by <a href="https://www.wachtendorff.cl" style="color: var(--accent);">Rolando Wachtendorff</a> ·
       <a href="https://github.com/rwachtendorff/agent-cost-guard" style="color: var(--accent);">GitHub</a> · MIT License
       <div style="margin-top: 12px;">
+        <a href="https://agenttested.ai/tools/agent-cost-guard" style="vertical-align: top; display: inline-block; margin-right: 10px;"><img src="https://agenttested.ai/badge/agent-cost-guard.svg" alt="AgentCostGuard tested by AgentTested. Grade A, score 8 of 10." width="190" height="42" /></a>
         <a href="https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard" style="vertical-align: top; display: inline-block; margin-right: 10px;"><img src="https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard/badges/score.svg" alt="AgentCostGuard MCP server on Glama" height="42" /></a>
         <a href="https://chen.media/mcp/github-rwachtendorff-agent-cost-guard"><picture><source media="(prefers-color-scheme: dark)" srcset="https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg?theme=dark"><img src="https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg" alt="Listed on chen.media/mcp" height="42"></picture></a>
         <a href="https://curlship.com" style="margin-left: 10px; vertical-align: top; display: inline-block; padding-top: 10px;"><img src="https://curlship.com/badge.svg" alt="Listed on CurlShip" width="120" height="20" /></a>
-        <p style="margin:6px 0 0;">Find us on <a href="https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard" style="color: var(--accent);">Glama MCP Directory</a>, <a href="https://chen.media/mcp" style="color: var(--accent);">Chen Media MCP Directory</a> &amp; <a href="https://curlship.com/l/12536" style="color: var(--accent);">CurlShip</a></p>
+        <p style="margin:6px 0 0;">Verified on <a href="https://agenttested.ai/tools/agent-cost-guard" style="color: var(--accent);">AgentTested (8/10 Grade A)</a> · <a href="https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard" style="color: var(--accent);">Glama MCP Directory</a> · <a href="https://chen.media/mcp" style="color: var(--accent);">Chen Media MCP Directory</a> · <a href="https://curlship.com/l/12536" style="color: var(--accent);">CurlShip</a></p>
       </div>
     </div>
   </div>

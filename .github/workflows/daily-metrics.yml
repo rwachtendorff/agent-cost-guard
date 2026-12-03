@@ -1,0 +1,50 @@
+name: Daily Commercial & Adoption Metrics
+
+on:
+  schedule:
+    - cron: "15 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  collect-metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main (scripts)
+        uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Checkout or initialize metrics-data branch
+        run: |
+          set -euo pipefail
+          git config --global user.name "agent-cost-guard-metrics[bot]"
+          git config --global user.email "actions@users.noreply.github.com"
+          if git ls-remote --exit-code --heads "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" metrics-data >/dev/null 2>&1; then
+            git clone --branch metrics-data --single-branch "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" metrics-out
+          else
+            mkdir -p metrics-out
+            git -C metrics-out init -b metrics-data
+            git -C metrics-out remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          fi
+
+      - name: Run daily metrics collector
+        env:
+          METRICS_GH_TOKEN: ${{ secrets.METRICS_GH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 src/scripts/collect_metrics.py --out-dir metrics-out
+
+      - name: Commit and push metrics-data branch
+        run: |
+          set -euo pipefail
+          cd metrics-out
+          git add metrics_daily.jsonl DASHBOARD.md sales_ledger.json
+          if ! git diff --cached --quiet; then
+            git commit -m "metrics: daily snapshot $(date -u +%Y-%m-%d) [skip ci]"
+            git push -u origin metrics-data
+          else
+            echo "No changes to metrics-data."
+          fi

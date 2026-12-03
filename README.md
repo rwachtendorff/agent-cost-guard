@@ -3,6 +3,7 @@
 [![CI](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/rwachtendorff/agent-cost-guard/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/agent-cost-guard.svg)](https://pypi.org/project/agent-cost-guard/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![AgentCostGuard tested by AgentTested. Grade A, score 8 of 10.](https://agenttested.ai/badge/agent-cost-guard.svg)](https://agenttested.ai/tools/agent-cost-guard)
 [![Glama MCP server](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard/badges/score.svg)](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard)
 [![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
 [![Listed on chen.media/mcp](https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg)](https://chen.media/mcp/github-rwachtendorff-agent-cost-guard)
@@ -159,6 +160,9 @@ The core library above is MIT-licensed and free forever. If you want production-
 - **Claude Desktop, Cursor & Windsurf MCP templates** + live `claude_statusline.py` HUD + **FinOps Threshold Playbook** + direct email support
 
 **Get it here ($7 USD via PayPal):** https://www.paypal.com/paypalme/rwachtendorff/7USD  
-*(Include your email in the PayPal note — or send your transaction ID to `rolando@wachtendorff.cl` — to receive the Pro Pack archive.)*
+*(Include your email in the PayPal note — or email `rolando@wachtendorff.cl` with your transaction ID — to receive `agent-cost-guard-pro-v0.7.1.zip`, SHA-256 `08594588ea8a5f763bd63218f57d2718eb0111283924a16fa14d6ad5e7e7e35f`.)*
+
+### Beta Case Study Exchange (First 5 Real-World Users)
+Ran `agent-cost-guard scan-sessions --html audit.html` or `reserve_budget()` on real agent runs and caught measurable loop waste? Email anonymized savings numbers or feedback to `rolando@wachtendorff.cl` (or open a GitHub issue) — the first 5 builders get the **Pro Pack ($7)** free in exchange for an anonymized case study.
 
 <!-- mcp-name: io.github.rwachtendorff/agent-cost-guard -->
