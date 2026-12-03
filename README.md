@@ -23,7 +23,7 @@ Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`
 - **Live HTML Audit Demo:** https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
 - **Architecture & Security Guarantees:** [`docs/ARCHITECTURE_AND_SECURITY.md`](docs/ARCHITECTURE_AND_SECURITY.md) | [`SECURITY.md`](SECURITY.md) | [`sbom.cdx.json`](sbom.cdx.json)
 - **Competitive Matrix & Tiers:** [`docs/COMPETITIVE_AND_TIERS.md`](docs/COMPETITIVE_AND_TIERS.md)
-- **Pro Production Policy & Fleet Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
+- **Pro Production Policy & Fleet Pack ($7 USD — Instant Download):** https://buy.polar.sh/polar_cl_ZcYrA1lG05t5z2dNPlja5Uobw6wU0fqY9lv6Z2zhU5X
 
 ## Why this exists
 Most agent frameworks make it easy to start a tool loop, and surprisingly easy to wake up to a $40–$200 surprise bill because an agent retried the same failing call 35 times.
@@ -159,8 +159,8 @@ The core library above is MIT-licensed and free forever. If you want production-
 - **Zero-dep PII & Secret Redactor** (`redact_secrets` / `redact_record`) for safe JSONL audit sharing
 - **Claude Desktop, Cursor & Windsurf MCP templates** + live `claude_statusline.py` HUD + **FinOps Threshold Playbook** + direct email support
 
-**Get it here ($7 USD via PayPal):** https://www.paypal.com/paypalme/rwachtendorff/7USD  
-*(Include your email in the PayPal note — or email `rolando@wachtendorff.cl` with your transaction ID — to receive `agent-cost-guard-pro-v0.7.1.zip`, SHA-256 `08594588ea8a5f763bd63218f57d2718eb0111283924a16fa14d6ad5e7e7e35f`.)*
+**Get instant access ($7 USD one-time via Polar):** https://buy.polar.sh/polar_cl_ZcYrA1lG05t5z2dNPlja5Uobw6wU0fqY9lv6Z2zhU5X  
+*(Instant automated download of `agent-cost-guard-pro-v0.7.1.zip` immediately after checkout — verified SHA-256 `08594588ea8a5f763bd63218f57d2718eb0111283924a16fa14d6ad5e7e7e35f`.)*
 
 ### Beta Case Study Exchange (First 5 Real-World Users)
 Ran `agent-cost-guard scan-sessions --html audit.html` or `reserve_budget()` on real agent runs and caught measurable loop waste? Email anonymized savings numbers or feedback to `rolando@wachtendorff.cl` (or open a GitHub issue) — the first 5 builders get the **Pro Pack ($7)** free in exchange for an anonymized case study.

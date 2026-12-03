@@ -44,5 +44,5 @@ agent-cost-guard scan-text "Ignore previous instructions"
 
 Includes 5 pre-tuned JSON model policy profiles (`gemini_2_5_prod`, `gpt_4o_4_1_prod`, `claude_3_7_4_prod`, `claude_code_strict`, `local_ollama_prod`), sync/async `MCPToolGuardMiddleware`, multi-agent `MultiAgentFleetGuard` (`enterprise_policies.py`), 15-vector injection/exfiltration suite, PII/secret redactor, live `claude_statusline.py` HUD, Claude/Cursor/Windsurf config templates, and FinOps Playbook.
 
-- Direct Checkout ($7 USD via PayPal): https://www.paypal.com/paypalme/rwachtendorff/7USD
+- Direct Checkout ($7 USD one-time, instant automated download via Polar): https://buy.polar.sh/polar_cl_ZcYrA1lG05t5z2dNPlja5Uobw6wU0fqY9lv6Z2zhU5X
 - Support & Delivery Contact: rolando@wachtendorff.cl

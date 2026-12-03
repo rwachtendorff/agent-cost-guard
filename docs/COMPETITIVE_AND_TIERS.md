@@ -50,6 +50,6 @@ Directory listings drive discovery, **not revenue**. Revenue execution focuses o
 2. **5-Minute Activation Wedge:**
    - Run `pip install agent-cost-guard && agent-cost-guard doctor` -> immediately reveals unprotected stdio MCP servers and quantifies historical loop waste via `scan-sessions`.
 3. **Conversion Funnel (Free -> Paid Pro Pack):**
-   - Users hitting `ACTION_NEEDED` in `doctor` or wanting ready-made `claude_code_strict` / `MCPToolGuardMiddleware` + multi-agent executive summaries convert directly via the Pro Pack checkout (`https://www.paypal.com/paypalme/rwachtendorff/7USD` -> email delivery, moving to automated checkout once first 5 sales confirm willingness-to-pay).
+   - Users hitting `ACTION_NEEDED` in `doctor` or wanting ready-made `claude_code_strict` / `MCPToolGuardMiddleware` + multi-agent executive summaries convert directly via the automated Polar checkout (`https://buy.polar.sh/polar_cl_ZcYrA1lG05t5z2dNPlja5Uobw6wU0fqY9lv6Z2zhU5X` -> instant automated download of `agent-cost-guard-pro-v0.7.1.zip`).
 4. **Validation Discipline:**
    - Track real active installations, GitHub clones/stars, direct user feedback interviews, and **actual paid transactions** separately from bot/crawler downloads or directory submissions.
