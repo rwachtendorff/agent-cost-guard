@@ -17,8 +17,14 @@ from .config_wrap import (
 from .guard import GuardConfig, GuardError, SessionGuard
 from .mcp_proxy import run_mcp_stdio_proxy
 from .mcp_server import run_mcp_server
-from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd, resolve_pricing
-from .report_html import generate_html_report, load_jsonl_records
+from .pricing import (
+    MODEL_PRICING_PER_1M,
+    estimate_cost_usd,
+    get_pricing_catalog_metadata,
+    resolve_rate_spec,
+)
+from .report_html import generate_html_report, iter_jsonl_records
+from .security import scan_text_security
 from .session_scan import scan_claude_sessions
 
 
@@ -66,8 +72,8 @@ def _cmd_demo(args: argparse.Namespace) -> int:
 
 def _cmd_report(args: argparse.Namespace) -> int:
     out = generate_html_report(args.jsonl, args.out)
-    records = load_jsonl_records(args.jsonl)
-    print(f"Generated {out} ({len(records)} records).")
+    count = sum(1 for _ in iter_jsonl_records(args.jsonl))
+    print(f"Generated {out} ({count} records).")
     return 0
 
 
@@ -79,17 +85,24 @@ def _cmd_mcp_proxy(args: argparse.Namespace) -> int:
         print("Error: provide target MCP server command after '--'", file=sys.stderr)
         return 2
     blocked = tuple(t.strip() for t in (args.blocked_tools or "").split(",") if t.strip())
-    guard = SessionGuard(
-        session_id=args.session_id,
-        config=GuardConfig(
-            max_steps=args.max_steps,
-            repeat_tool_threshold=args.repeat_limit,
-            oscillation_window=args.oscillation_window,
-            blocked_tools=blocked,
-            jsonl_log_path=args.log,
-        ),
+    allowed = tuple(t.strip() for t in (args.allowed_tools or "").split(",") if t.strip())
+    cfg = GuardConfig(
+        max_steps=args.max_steps,
+        max_total_tokens=args.max_tokens,
+        max_cost_usd=args.max_cost_usd,
+        max_concurrent_requests=args.max_concurrent,
+        repeat_tool_threshold=args.repeat_limit,
+        oscillation_window=args.oscillation_window,
+        blocked_tools=blocked,
+        allowed_tools=allowed,
+        enforcement_mode=args.mode,
+        unknown_model_policy=args.unknown_model_policy,
+        redact_logs=args.redact_logs,
+        jsonl_log_path=args.log,
+        state_path=args.state_path,
     )
-    return run_mcp_stdio_proxy(cmd, guard=guard)
+    guard = SessionGuard.load_or_create(session_id=args.session_id, config=cfg)
+    return run_mcp_stdio_proxy(cmd, guard=guard, model=args.model)
 
 
 def _cmd_mcp_server(_args: argparse.Namespace) -> int:
@@ -157,6 +170,7 @@ def _cmd_wrap_config(args: argparse.Namespace) -> int:
             blocked_tools=blocked,
             log_dir=args.log_dir,
             server_names=servers,
+            mode=args.mode,
         )
         rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
         if args.write:
@@ -179,6 +193,8 @@ def _cmd_claude_hook(args: argparse.Namespace) -> int:
         repeat_tool_threshold=args.repeat_limit,
         oscillation_window=args.oscillation_window,
         blocked_tools=blocked,
+        enforcement_mode=args.mode,
+        redact_logs=args.redact_logs,
         jsonl_log_path=args.log,
     )
     state_dir = Path(args.state_dir).expanduser() if args.state_dir else None
@@ -201,6 +217,7 @@ def _cmd_install_hooks(args: argparse.Namespace) -> int:
         max_usd=args.max_usd,
         blocked_tools=blocked,
         log_path=args.log,
+        mode=args.mode,
     )
     rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
     if args.write:
@@ -359,19 +376,24 @@ def _cmd_estimate(args: argparse.Namespace) -> int:
         rows = [
             {
                 "model": model,
+                "provider": resolve_rate_spec(model).provider,
                 "input_usd_per_1m": rates[0],
                 "output_usd_per_1m": rates[1],
+                "cached_read_discount": resolve_rate_spec(model).cached_read_discount,
+                "effective_date": resolve_rate_spec(model).effective_date,
+                "source_url": resolve_rate_spec(model).source_url,
             }
             for model, rates in MODEL_PRICING_PER_1M.items()
         ]
         if args.json:
-            print(json.dumps({"models": rows, "count": len(rows)}, indent=2))
+            meta = get_pricing_catalog_metadata()
+            print(json.dumps({**meta, "models": rows, "count": len(rows)}, indent=2))
         else:
             print(f"Supported models ({len(rows)}):")
             for r in rows:
                 print(
                     f"  {r['model']:22s} in=${r['input_usd_per_1m']:.3f}/1M  "
-                    f"out=${r['output_usd_per_1m']:.3f}/1M"
+                    f"out=${r['output_usd_per_1m']:.3f}/1M  cache={r['cached_read_discount']:.2f}x"
                 )
         return 0
 
@@ -379,20 +401,31 @@ def _cmd_estimate(args: argparse.Namespace) -> int:
         print("Error: provide a model name or pass --list-models", file=sys.stderr)
         return 2
 
-    in_rate, out_rate = resolve_pricing(args.model)
+    spec = resolve_rate_spec(args.model, unknown_policy=args.unknown_model_policy)
     cost = estimate_cost_usd(
         args.model,
         input_tokens=args.input_tokens,
         output_tokens=args.output_tokens,
         cached_input_tokens=args.cached_tokens,
+        cache_write_tokens=args.cache_write_tokens,
+        extra_reasoning_tokens=args.reasoning_tokens,
+        modality=args.modality,
+        unknown_policy=args.unknown_model_policy,
     )
     payload = {
         "model": args.model,
+        "provider": spec.provider,
+        "modality": args.modality,
+        "effective_date": spec.effective_date,
+        "source_url": spec.source_url,
         "input_tokens": args.input_tokens,
         "output_tokens": args.output_tokens,
         "cached_tokens": args.cached_tokens,
-        "input_usd_per_1m": in_rate,
-        "output_usd_per_1m": out_rate,
+        "cache_write_tokens": args.cache_write_tokens,
+        "reasoning_tokens": args.reasoning_tokens,
+        "input_usd_per_1m": spec.input_usd_per_1m,
+        "output_usd_per_1m": spec.output_usd_per_1m,
+        "cached_read_discount": spec.cached_read_discount,
         "estimated_cost_usd": cost,
     }
     if args.json:
@@ -403,6 +436,27 @@ def _cmd_estimate(args: argparse.Namespace) -> int:
             f"(in={args.input_tokens:,}, out={args.output_tokens:,}, cached={args.cached_tokens:,})"
         )
     return 0
+
+
+def _cmd_scan_text(args: argparse.Namespace) -> int:
+    text = sys.stdin.read() if args.text == "-" else args.text
+    res = scan_text_security(
+        text,
+        score_threshold=args.threshold,
+        block_on_secrets=args.block_secrets,
+        detect_pii=args.detect_pii,
+    )
+    payload = {
+        "safe": res.safe,
+        "risk_score": res.risk_score,
+        "control_type": res.control_type,
+        "matched_rules": list(res.matched_rules),
+        "evasion_signals": list(res.evasion_signals),
+        "detected_secrets": list(res.detected_secrets),
+        "reason": res.reason or None,
+    }
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    return 0 if res.safe else 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -422,10 +476,23 @@ def main(argv: list[str] | None = None) -> int:
 
     p_mcp = sub.add_parser("mcp-proxy", help="Wrap any stdio MCP server with loop & policy circuit breakers")
     p_mcp.add_argument("--session-id", default="mcp-stdio-session")
+    p_mcp.add_argument("--model", default="mcp-stdio", help="Model identifier for optional traffic estimation")
     p_mcp.add_argument("--max-steps", type=int, default=40)
+    p_mcp.add_argument("--max-tokens", type=int, default=250_000)
+    p_mcp.add_argument("--max-cost-usd", type=float, default=1.00)
+    p_mcp.add_argument("--max-concurrent", type=int, default=0, help="Max simultaneous in-flight MCP calls (0=unlimited)")
     p_mcp.add_argument("--repeat-limit", type=int, default=3)
     p_mcp.add_argument("--oscillation-window", type=int, default=6)
-    p_mcp.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_mcp.add_argument("--blocked-tools", default="", help="Comma-separated tool glob patterns to block")
+    p_mcp.add_argument("--allowed-tools", default="", help="Optional comma-separated tool allowlist globs")
+    p_mcp.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
+    p_mcp.add_argument(
+        "--unknown-model-policy",
+        choices=("error", "strict", "warn_conservative", "fallback_conservative"),
+        default="error",
+    )
+    p_mcp.add_argument("--redact-logs", action="store_true", help="Redact secrets/tokens before writing JSONL logs")
+    p_mcp.add_argument("--state-path", default=None, help="Optional JSON state file for crash recovery")
     p_mcp.add_argument("--log", default=None, help="Optional JSONL audit log path")
     p_mcp.add_argument("command", nargs=argparse.REMAINDER, help="Target MCP server command after '--'")
     p_mcp.set_defaults(func=_cmd_mcp_proxy)
@@ -455,6 +522,7 @@ def main(argv: list[str] | None = None) -> int:
     p_wrap.add_argument("--repeat-limit", type=int, default=3)
     p_wrap.add_argument("--oscillation-window", type=int, default=6)
     p_wrap.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_wrap.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
     p_wrap.add_argument("--log-dir", default=None, help="Directory for per-server JSONL audit logs")
     p_wrap.add_argument("--servers", default="", help="Optional comma-separated server keys to wrap")
     p_wrap.add_argument("--write", action="store_true", help="Write changes back to config file (default: stdout dry-run)")
@@ -469,7 +537,9 @@ def main(argv: list[str] | None = None) -> int:
     p_chook.add_argument("--repeat-limit", type=int, default=3)
     p_chook.add_argument("--oscillation-window", type=int, default=6)
     p_chook.add_argument("--max-usd", type=float, default=0.0, help="Optional live USD cap evaluated against transcript_path")
-    p_chook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_chook.add_argument("--blocked-tools", default="", help="Comma-separated tool glob patterns to block")
+    p_chook.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
+    p_chook.add_argument("--redact-logs", action="store_true")
     p_chook.add_argument("--state-dir", default=None, help="Directory for per-session hook state files")
     p_chook.add_argument("--log", default=None, help="Optional JSONL audit log path")
     p_chook.set_defaults(func=_cmd_claude_hook)
@@ -485,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ihook.add_argument("--oscillation-window", type=int, default=6)
     p_ihook.add_argument("--max-usd", type=float, default=0.0, help="Optional live USD cap for claude-hook")
     p_ihook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
+    p_ihook.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
     p_ihook.add_argument("--log", default=None, help="Optional JSONL audit log path")
     p_ihook.add_argument("--write", action="store_true", help="Write changes back to settings.json (default: stdout dry-run)")
     p_ihook.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
@@ -521,9 +592,27 @@ def main(argv: list[str] | None = None) -> int:
     p_est.add_argument("--input-tokens", type=int, default=10000, help="Input token count (default: 10000)")
     p_est.add_argument("--output-tokens", type=int, default=1000, help="Output token count (default: 1000)")
     p_est.add_argument("--cached-tokens", type=int, default=0, help="Cached input tokens (default: 0)")
+    p_est.add_argument("--cache-write-tokens", type=int, default=0, help="Cache creation input tokens (default: 0)")
+    p_est.add_argument("--reasoning-tokens", type=int, default=0, help="Additional reasoning tokens billed at output rate")
+    p_est.add_argument("--modality", choices=("standard", "batch", "flex"), default="standard")
+    p_est.add_argument(
+        "--unknown-model-policy",
+        choices=("error", "strict", "warn_conservative", "fallback_conservative"),
+        default="error",
+    )
     p_est.add_argument("--list-models", action="store_true", help="List all supported models and USD/1M rates")
     p_est.add_argument("--json", action="store_true", help="Output machine-readable JSON")
     p_est.set_defaults(func=_cmd_estimate)
+
+    p_sec = sub.add_parser(
+        "scan-text",
+        help="Inspect text (or '-' for stdin) for prompt injection, evasion, secrets, and PII",
+    )
+    p_sec.add_argument("text", help="Text payload to inspect, or '-' to read stdin")
+    p_sec.add_argument("--threshold", type=float, default=0.60)
+    p_sec.add_argument("--block-secrets", action="store_true")
+    p_sec.add_argument("--detect-pii", action="store_true")
+    p_sec.set_defaults(func=_cmd_scan_text)
 
     args = parser.parse_args(argv)
     return args.func(args)

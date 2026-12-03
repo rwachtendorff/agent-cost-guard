@@ -1,4 +1,4 @@
-"""Idempotent helper to wrap Claude Desktop / Cursor / Windsurf MCP configs with agent-cost-guard."""
+"""Idempotent helper to wrap Claude Desktop / Cursor / Windsurf / VS Code MCP configs with agent-cost-guard."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ def discover_mcp_config_paths(
     home_dir: Optional[Path] = None,
     cwd: Optional[Path] = None,
 ) -> List[Path]:
-    """Return existing MCP client config JSON files across Claude, Cursor, Windsurf, and VS Code."""
+    """Return existing MCP client config JSON files across Claude, Cursor, Windsurf, Cline, and VS Code."""
     home = (home_dir or Path.home()).expanduser()
     work = (cwd or Path.cwd()).expanduser()
     candidates: List[Path] = [
@@ -21,12 +21,15 @@ def discover_mcp_config_paths(
         home / ".claude.json",
         home / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json",
         home / ".config" / "Claude" / "claude_desktop_config.json",
+        home / ".config" / "Code" / "User" / "mcp.json",
+        home / ".config" / "cline" / "cline_mcp_settings.json",
         work / ".mcp.json",
         work / ".vscode" / "mcp.json",
     ]
     appdata = os.environ.get("APPDATA")
     if appdata and home_dir is None:
         candidates.append(Path(appdata) / "Claude" / "claude_desktop_config.json")
+        candidates.append(Path(appdata) / "Code" / "User" / "mcp.json")
 
     found: List[Path] = []
     seen = set()
@@ -94,6 +97,7 @@ def wrap_mcp_servers_config(
     blocked_tools: Iterable[str] = (),
     log_dir: Optional[str] = None,
     server_names: Optional[Iterable[str]] = None,
+    mode: str = "block",
 ) -> Tuple[Dict[str, Any], List[str], List[str]]:
     """Wrap stdio entries under ``mcpServers`` with ``agent-cost-guard mcp-proxy``.
 
@@ -140,6 +144,8 @@ def wrap_mcp_servers_config(
             "--oscillation-window",
             str(oscillation_window),
         ]
+        if mode != "block":
+            new_args.extend(["--mode", mode])
         if blocked_csv:
             new_args.extend(["--blocked-tools", blocked_csv])
         if log_dir:

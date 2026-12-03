@@ -1,40 +1,85 @@
-"""Self-contained HTML audit dashboard generator for agent JSONL trace logs."""
+"""Streaming, self-contained HTML audit dashboard generator for agent JSONL trace logs."""
 
 from __future__ import annotations
 
 import html
 import json
-from collections import defaultdict
+from collections import defaultdict, deque
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Deque, Dict, Iterator, List, Set
 
 
-def load_jsonl_records(jsonl_path: str | Path) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
-    with open(jsonl_path, "r", encoding="utf-8") as fh:
+def iter_jsonl_records(jsonl_path: str | Path) -> Iterator[Dict[str, Any]]:
+    """Stream JSONL trace records with constant O(1) memory."""
+    with open(jsonl_path, "r", encoding="utf-8", errors="replace") as fh:
         for line in fh:
             raw = line.strip()
             if not raw:
                 continue
-            records.append(json.loads(raw))
-    return records
+            try:
+                rec = json.loads(raw)
+                if isinstance(rec, dict):
+                    yield rec
+            except json.JSONDecodeError:
+                continue
 
 
-def generate_html_report(jsonl_path: str | Path, output_html_path: str | Path) -> Path:
-    """Compile a zero-dependency standalone HTML report from agent_cost_guard JSONL logs."""
-    records = load_jsonl_records(jsonl_path)
-    total_cost = sum(float(r.get("cost_usd", 0.0)) for r in records)
-    total_in = sum(int(r.get("input_tokens", 0)) for r in records)
-    total_out = sum(int(r.get("output_tokens", 0)) for r in records)
-    blocked = [r for r in records if str(r.get("status", "ok")).startswith("blocked_")]
-    sessions = sorted({str(r.get("session_id", "unknown")) for r in records})
+def load_jsonl_records(jsonl_path: str | Path) -> List[Dict[str, Any]]:
+    """Load JSONL records into a list (for small/medium traces)."""
+    return list(iter_jsonl_records(jsonl_path))
 
+
+def generate_html_report(
+    jsonl_path: str | Path,
+    output_html_path: str | Path,
+    *,
+    max_table_rows: int = 150,
+) -> Path:
+    """Compile a zero-dependency standalone HTML report via streaming aggregation."""
+    total_cost = 0.0
+    reported_provider_cost = 0.0
+    estimated_mcp_cost = 0.0
+    total_in = 0
+    total_out = 0
+    total_cached = 0
+    total_reasoning = 0
+    total_records = 0
+    blocked_count = 0
+    warn_count = 0
+    sessions: Set[str] = set()
     by_model: Dict[str, float] = defaultdict(float)
     by_tool: Dict[str, int] = defaultdict(int)
-    for r in records:
-        by_model[str(r.get("model", "unknown"))] += float(r.get("cost_usd", 0.0))
+    recent_rows: Deque[Dict[str, Any]] = deque(maxlen=max(10, max_table_rows))
+
+    for r in iter_jsonl_records(jsonl_path):
+        total_records += 1
+        cost = float(r.get("cost_usd", 0.0) or 0.0)
+        csource = str(r.get("cost_source") or "provider_usage")
+        is_est = bool(r.get("is_estimated", False)) or csource == "mcp_traffic_estimate"
+        tin = int(r.get("input_tokens", 0) or 0)
+        tout = int(r.get("output_tokens", 0) or 0)
+        tcached = int(r.get("cached_input_tokens", 0) or 0)
+        treason = int(r.get("reasoning_tokens", 0) or 0)
+        status = str(r.get("status", "ok") or "ok")
+
+        total_cost += cost
+        if is_est:
+            estimated_mcp_cost += cost
+        elif csource in ("provider_usage", "explicit"):
+            reported_provider_cost += cost
+        total_in += tin
+        total_out += tout
+        total_cached += tcached
+        total_reasoning += treason
+        sessions.add(str(r.get("session_id", "unknown")))
+        by_model[str(r.get("model", "unknown"))] += cost
         if r.get("tool_name"):
             by_tool[str(r["tool_name"])] += 1
+        if status.startswith("blocked_"):
+            blocked_count += 1
+        elif status.startswith("warn_") or status.startswith("observe_"):
+            warn_count += 1
+        recent_rows.append(r)
 
     model_rows = "\n".join(
         f"<tr><td>{html.escape(m)}</td><td>${c:.6f}</td></tr>"
@@ -47,7 +92,7 @@ def generate_html_report(jsonl_path: str | Path, output_html_path: str | Path) -
     ) or '<tr><td colspan="2">No tool calls recorded</td></tr>'
 
     event_rows = "\n".join(
-        f"<tr class=\"{'alert' if str(r.get('status','')).startswith('blocked_') else ''}\">"
+        f"<tr class=\"{'alert' if str(r.get('status','')).startswith('blocked_') else ('warn' if str(r.get('status','')).startswith(('warn_','observe_')) else '')}\">"
         f"<td>{html.escape(str(r.get('session_id', '')))}</td>"
         f"<td>{int(r.get('step_index', 0))}</td>"
         f"<td>{html.escape(str(r.get('model', '')))}</td>"
@@ -57,7 +102,7 @@ def generate_html_report(jsonl_path: str | Path, output_html_path: str | Path) -
         f"<td>{html.escape(str(r.get('status', 'ok')))}</td>"
         f"<td>{html.escape(str(r.get('note', '')))}</td>"
         f"</tr>"
-        for r in records[-100:]
+        for r in recent_rows
     )
 
     doc = f"""<!DOCTYPE html>
@@ -67,7 +112,7 @@ def generate_html_report(jsonl_path: str | Path, output_html_path: str | Path) -
 <title>AgentCostGuard Audit Report</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fb; color: #1d2430; margin: 0; padding: 28px; }}
-  .wrap {{ max-width: 1080px; margin: 0 auto; }}
+  .wrap {{ max-width: 1120px; margin: 0 auto; }}
   h1 {{ margin: 0 0 6px 0; font-size: 24px; }}
   .sub {{ color: #5b6677; font-size: 13px; margin-bottom: 22px; }}
   .grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }}
@@ -80,17 +125,18 @@ def generate_html_report(jsonl_path: str | Path, output_html_path: str | Path) -
   th, td {{ text-align: left; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }}
   th {{ background: #f0f4fa; color: #2b5797; font-weight: 600; }}
   tr.alert {{ background: #fff3f2; color: #912018; font-weight: 500; }}
+  tr.warn {{ background: #fffaeb; color: #93370d; font-weight: 500; }}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>AgentCostGuard — Execution &amp; Cost Audit</h1>
-  <div class="sub">Source: {html.escape(str(jsonl_path))} · Sessions analyzed: {len(sessions)}</div>
+  <h1>AgentCostGuard — Execution, FinOps &amp; Security Audit</h1>
+  <div class="sub">Source: {html.escape(str(jsonl_path))} · Sessions: {len(sessions)} · Cached tokens: {total_cached:,} · Reasoning tokens: {total_reasoning:,} · Warn/Observe events: {warn_count} · Estimated/Fallback MCP cost: ${estimated_mcp_cost:.4f}</div>
   <div class="grid">
-    <div class="card"><div class="label">Total Spend</div><div class="val">${total_cost:.4f}</div></div>
+    <div class="card"><div class="label">Provider-Reported Spend</div><div class="val">${reported_provider_cost:.4f}</div></div>
     <div class="card"><div class="label">Total Tokens</div><div class="val">{total_in + total_out:,}</div></div>
-    <div class="card"><div class="label">Recorded Steps</div><div class="val">{len(records)}</div></div>
-    <div class="card"><div class="label">Blocked Loops / Alerts</div><div class="val {'warn' if blocked else ''}">{len(blocked)}</div></div>
+    <div class="card"><div class="label">Recorded Steps</div><div class="val">{total_records:,}</div></div>
+    <div class="card"><div class="label">Blocked Loops / Alerts</div><div class="val {'warn' if blocked_count else ''}">{blocked_count}</div></div>
   </div>
   <div class="cols">
     <div>

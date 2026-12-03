@@ -8,7 +8,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
 
-from .guard import _normalize_signature
+from .guard import _normalize_signature, _quasi_signature
 from .pricing import estimate_cost_usd
 from .report_html import generate_html_report
 
@@ -28,6 +28,7 @@ def _safe_estimate_cost(
     input_tokens: int,
     output_tokens: int,
     cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> Tuple[float, bool]:
     try:
         return (
@@ -36,6 +37,7 @@ def _safe_estimate_cost(
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 cached_input_tokens=cached_tokens,
+                cache_write_tokens=cache_write_tokens,
             ),
             True,
         )
@@ -52,11 +54,13 @@ def _extract_turns_from_record(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "model": str(rec.get("model") or "unknown"),
                 "input_tokens": int(rec.get("input_tokens") or 0),
                 "output_tokens": int(rec.get("output_tokens") or 0),
-                "cached_tokens": 0,
+                "cached_tokens": int(rec.get("cached_input_tokens") or 0),
+                "cache_write_tokens": 0,
                 "explicit_cost": float(rec["cost_usd"]) if rec.get("cost_usd") is not None else None,
                 "tool_name": rec.get("tool_name"),
                 "tool_args": None,
                 "tool_signature": rec.get("tool_signature"),
+                "quasi_signature": rec.get("tool_signature"),
                 "timestamp": rec.get("timestamp_utc") or 0.0,
             }
         ]
@@ -90,10 +94,12 @@ def _extract_turns_from_record(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "input_tokens": total_in,
                     "output_tokens": out_tok,
                     "cached_tokens": cache_read,
+                    "cache_write_tokens": cache_create,
                     "explicit_cost": None,
                     "tool_name": None,
                     "tool_args": None,
                     "tool_signature": None,
+                    "quasi_signature": None,
                     "timestamp": rec.get("timestamp") or 0.0,
                 }
             ]
@@ -106,10 +112,12 @@ def _extract_turns_from_record(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "input_tokens": total_in if idx == 0 else 0,
                     "output_tokens": out_tok if idx == 0 else 0,
                     "cached_tokens": cache_read if idx == 0 else 0,
+                    "cache_write_tokens": cache_create if idx == 0 else 0,
                     "explicit_cost": None,
                     "tool_name": tname,
                     "tool_args": targs,
                     "tool_signature": _normalize_signature(tname, targs),
+                    "quasi_signature": _quasi_signature(tname, targs),
                     "timestamp": rec.get("timestamp") or 0.0,
                 }
             )
@@ -125,12 +133,15 @@ def compute_transcript_spend_usd(jsonl_path: str | Path) -> Dict[str, Any]:
     total_in = 0
     total_out = 0
     total_cached = 0
+    total_cache_write = 0
+    seen_event_ids: set[str] = set()
     if not p.is_file():
         return {
             "cost_usd": 0.0,
             "input_tokens": 0,
             "output_tokens": 0,
             "cached_tokens": 0,
+            "cache_write_tokens": 0,
         }
 
     with p.open("r", encoding="utf-8", errors="replace") as fh:
@@ -144,17 +155,26 @@ def compute_transcript_spend_usd(jsonl_path: str | Path) -> Dict[str, Any]:
                 continue
             if not isinstance(rec, dict):
                 continue
+            ev_id = rec.get("event_id") or (
+                rec.get("message", {}).get("id") if isinstance(rec.get("message"), dict) else None
+            )
+            if isinstance(ev_id, str) and ev_id:
+                if ev_id in seen_event_ids:
+                    continue
+                seen_event_ids.add(ev_id)
             for turn in _extract_turns_from_record(rec):
                 tin = int(turn["input_tokens"])
                 tout = int(turn["output_tokens"])
                 tcached = int(turn["cached_tokens"])
+                twrite = int(turn["cache_write_tokens"])
                 if turn["explicit_cost"] is not None:
                     step_cost = float(turn["explicit_cost"])
                 else:
-                    step_cost, _ = _safe_estimate_cost(turn["model"], tin, tout, tcached)
+                    step_cost, _ = _safe_estimate_cost(turn["model"], tin, tout, tcached, twrite)
                 total_in += tin
                 total_out += tout
                 total_cached += tcached
+                total_cache_write += twrite
                 total_cost += step_cost
 
     return {
@@ -162,6 +182,7 @@ def compute_transcript_spend_usd(jsonl_path: str | Path) -> Dict[str, Any]:
         "input_tokens": total_in,
         "output_tokens": total_out,
         "cached_tokens": total_cached,
+        "cache_write_tokens": total_cache_write,
     }
 
 
@@ -172,8 +193,11 @@ def scan_session_jsonl(
 ) -> Dict[str, Any]:
     """Analyze a single session JSONL file for spend, tool loops, and potential savings."""
     p = Path(jsonl_path).expanduser()
-    recent_sigs: Deque[str] = deque(maxlen=max(8, oscillation_window * 2))
+    recent_sigs: Deque[str] = deque(maxlen=max(12, oscillation_window * 2))
+    recent_quasi: Deque[str] = deque(maxlen=max(12, repeat_limit * 2))
     total_cost = 0.0
+    reported_provider_cost = 0.0
+    estimated_cost = 0.0
     total_in = 0
     total_out = 0
     total_cached = 0
@@ -185,6 +209,7 @@ def scan_session_jsonl(
     by_tool: Dict[str, int] = defaultdict(int)
     unknown_models: List[str] = []
     normalized_records: List[Dict[str, Any]] = []
+    seen_event_ids: set[str] = set()
 
     with p.open("r", encoding="utf-8", errors="replace") as fh:
         for raw in fh:
@@ -198,16 +223,25 @@ def scan_session_jsonl(
             if not isinstance(rec, dict):
                 continue
 
+            ev_id = rec.get("event_id")
+            if isinstance(ev_id, str) and ev_id:
+                if ev_id in seen_event_ids:
+                    continue
+                seen_event_ids.add(ev_id)
+
             for turn in _extract_turns_from_record(rec):
                 steps += 1
                 model = turn["model"]
                 tin = int(turn["input_tokens"])
                 tout = int(turn["output_tokens"])
                 tcached = int(turn["cached_tokens"])
+                twrite = int(turn["cache_write_tokens"])
+                csource = str(rec.get("cost_source") or "provider_usage")
+                is_est = bool(rec.get("is_estimated", False)) or csource == "mcp_traffic_estimate"
                 if turn["explicit_cost"] is not None:
                     step_cost = float(turn["explicit_cost"])
                 else:
-                    step_cost, known = _safe_estimate_cost(model, tin, tout, tcached)
+                    step_cost, known = _safe_estimate_cost(model, tin, tout, tcached, twrite)
                     if not known and model != "unknown" and model not in unknown_models:
                         unknown_models.append(model)
 
@@ -215,10 +249,15 @@ def scan_session_jsonl(
                 total_out += tout
                 total_cached += tcached
                 total_cost += step_cost
+                if is_est:
+                    estimated_cost += step_cost
+                elif csource in ("provider_usage", "explicit"):
+                    reported_provider_cost += step_cost
                 by_model[model] += step_cost
 
                 tname = turn["tool_name"]
                 sig = turn["tool_signature"]
+                qsig = turn["quasi_signature"]
                 status = "ok"
                 note = ""
 
@@ -226,6 +265,8 @@ def scan_session_jsonl(
                     by_tool[str(tname)] += 1
                 if sig:
                     recent_sigs.append(sig)
+                    if qsig:
+                        recent_quasi.append(qsig)
                     tail = list(recent_sigs)[-repeat_limit:]
                     loop_reason = None
                     if len(tail) == repeat_limit and len(set(tail)) == 1:
@@ -236,6 +277,20 @@ def scan_session_jsonl(
                             win[i] == win[i % 2] for i in range(len(win))
                         ):
                             loop_reason = f"ping_pong_oscillation:{tname}"
+                    if loop_reason is None:
+                        slist = list(recent_sigs)
+                        for period in (3, 4):
+                            needed = period * 2
+                            if len(slist) >= needed:
+                                seg = slist[-needed:]
+                                unit = seg[:period]
+                                if len(set(unit)) == period and all(seg[i] == unit[i % period] for i in range(needed)):
+                                    loop_reason = f"cycle_period_{period}:{tname}"
+                                    break
+                    if loop_reason is None and len(recent_quasi) >= max(4, repeat_limit + 1):
+                        qtail = list(recent_quasi)[-max(4, repeat_limit + 1):]
+                        if len(set(qtail)) == 1:
+                            loop_reason = f"quasi_identical_retry:{tname}"
 
                     if loop_reason:
                         status = "blocked_tool"
@@ -251,6 +306,7 @@ def scan_session_jsonl(
                             first_loop_step = steps
                             cost_before_first_loop = total_cost - step_cost
                         recent_sigs.clear()
+                        recent_quasi.clear()
 
                 normalized_records.append(
                     {
@@ -260,6 +316,7 @@ def scan_session_jsonl(
                         "model": model,
                         "input_tokens": tin,
                         "output_tokens": tout,
+                        "cached_input_tokens": tcached,
                         "cost_usd": round(step_cost, 6),
                         "cumulative_cost_usd": round(total_cost, 6),
                         "tool_name": tname,
@@ -283,6 +340,8 @@ def scan_session_jsonl(
         "output_tokens": total_out,
         "cached_tokens": total_cached,
         "total_cost_usd": round(total_cost, 6),
+        "reported_provider_cost_usd": round(reported_provider_cost, 6),
+        "estimated_mcp_cost_usd": round(estimated_cost, 6),
         "first_loop_step": first_loop_step,
         "potential_savings_usd": round(potential_savings, 6),
         "loop_events_count": len(loop_events),
@@ -325,7 +384,9 @@ def scan_claude_sessions(
             repeat_limit=repeat_limit,
             oscillation_window=oscillation_window,
         )
-        all_records.extend(res.pop("_normalized_records"))
+        records = res.pop("_normalized_records")
+        if html_out is not None:
+            all_records.extend(records)
         total_spend += res["total_cost_usd"]
         total_savings += res["potential_savings_usd"]
         total_loops += res["loop_events_count"]

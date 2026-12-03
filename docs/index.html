@@ -148,16 +148,14 @@
 </head>
 <body>
   <div class="wrap">
-    <span class="badge">v0.6.2 · PyPI + uvx · Python 3.9+ · Zero Dependencies · MCP + .mcpb + GHCR Docker + Claude Code Hooks · MIT Core</span>
+    <span class="badge">v0.7.0 · PyPI + uvx · Python 3.9+ · Zero Dependencies · Preventive FinOps Ledger · MCP + .mcpb + GHCR Docker · MIT Core</span>
     <h1>Stop Runaway AI Agent Bills Before They Happen.</h1>
     <p class="lead">
-      <strong>AgentCostGuard</strong> is a deterministic 9.9µs circuit breaker, Claude Code <code>PreToolUse</code>/<code>PostToolUse</code> hook guard (with live <code>--max-usd</code> transcript budget enforcement), retrospective session auditor, native MCP server, and STDIO proxy:
-      hard USD/token caps, canonical SHA-256 retry &amp; ping-pong oscillation detection, prompt-injection scanning,
-      and zero-CDN HTML audit reports.
+      <strong>AgentCostGuard</strong> is a deterministic ~0.1ms circuit breaker, transactional FinOps ledger (<code>reserve_budget</code> + SQLite WAL multi-agent pools), defense-in-depth MCP security guard (Unicode/Base64/Hex de-obfuscation &amp; SHA-256 rug-pull pinning), lock-safe Claude Code hooks, retrospective session auditor, native MCP server, and STDIO proxy.
     </p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://www.paypal.com/paypalme/rwachtendorff/7USD" target="_blank" rel="noopener">Get Pro Policy &amp; MCP Pack — $7 USD</a>
-      <a class="btn btn-accent" href="https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.2/agent-cost-guard-mcp-0.6.2.mcpb" target="_blank" rel="noopener">Download 1-Click Claude Desktop (.mcpb)</a>
+      <a class="btn btn-accent" href="https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.0/agent-cost-guard-mcp-0.7.0.mcpb" target="_blank" rel="noopener">Download 1-Click Claude Desktop (.mcpb)</a>
       <a class="btn btn-secondary" href="https://pypi.org/project/agent-cost-guard/" target="_blank" rel="noopener">PyPI Package</a>
       <a class="btn btn-secondary" href="https://rwachtendorff.github.io/agent-cost-guard/demo-report.html" target="_blank" rel="noopener">View Live Audit Report Demo</a>
       <a class="btn btn-secondary" href="https://github.com/rwachtendorff/agent-cost-guard" target="_blank" rel="noopener">GitHub Source</a>
@@ -165,19 +163,19 @@
 
     <div class="grid">
       <div class="card">
-        <div class="metric">97.59%</div>
+        <div class="metric">96.61%</div>
         <h3>Retry Loop Savings</h3>
-        <p>Stops a 40-step <code>claude-3.7-sonnet</code> identical retry loop at step 4 ($3.924 &rarr; $0.0945).</p>
+        <p>Stops a 40-step <code>claude-3.7-sonnet</code> identical retry loop at step 4 ($3.924 &rarr; $0.1332, incl. turn 4 incurred spend).</p>
       </div>
       <div class="card">
-        <div class="metric">92.49%</div>
+        <div class="metric">90.55%</div>
         <h3>Ping-Pong Breaker</h3>
-        <p>Catches alternating <code>A &harr; B &harr; A &harr; B</code> tool oscillations on <code>gpt-4o</code> ($1.535 &rarr; $0.115).</p>
+        <p>Catches alternating <code>A &harr; B &harr; A &harr; B</code> tool oscillations on <code>gpt-4o</code> ($1.535 &rarr; $0.1451, incl. turn 6 incurred spend).</p>
       </div>
       <div class="card">
-        <div class="metric">~9.9 µs</div>
+        <div class="metric">&lt; 0.1 ms</div>
         <h3>Per-Turn Overhead</h3>
-        <p>Pure Python standard library. Zero external pip packages, zero telemetry, 100% local.</p>
+        <p>Pure Python standard library (~96 µs/turn with full ledger &amp; security scan). Zero pip deps, zero telemetry.</p>
       </div>
     </div>
 
@@ -272,17 +270,17 @@
           <td>Identical retry loop (40 steps)</td>
           <td><code>claude-3.7-sonnet</code></td>
           <td>$3.9240 (1,240,800 tok)</td>
-          <td>$0.0945 (26,460 tok)</td>
+          <td>$0.1332 (37,680 tok)</td>
           <td>Step 4 (<code>LoopDetectedError</code>)</td>
-          <td><strong>97.59%</strong></td>
+          <td><strong>96.61%</strong></td>
         </tr>
         <tr>
           <td>Ping-pong oscillation (30 steps)</td>
           <td><code>gpt-4o</code></td>
           <td>$1.5353 (579,900 tok)</td>
-          <td>$0.1153 (40,400 tok)</td>
+          <td>$0.1451 (51,180 tok)</td>
           <td>Step 6 (<code>LoopDetectedError</code>)</td>
-          <td><strong>92.49%</strong></td>
+          <td><strong>90.55%</strong></td>
         </tr>
       </tbody>
     </table>
@@ -327,16 +325,22 @@ agent-cost-guard scan-sessions --html claude_audit.html
       </thead>
       <tbody>
         <tr>
-          <td><strong>MIT Core</strong></td>
+          <td><strong>MIT Core (Community)</strong></td>
           <td><strong>$0 (Free forever)</strong></td>
-          <td><code>SessionGuard</code>, pricing catalog, Claude Code plugin + <code>PreToolUse</code>/<code>PostToolUse</code> hooks, native MCP server + <code>.mcpb</code> bundle, MCP STDIO proxy, auto-discovery <code>audit</code>/<code>wrap-config</code>, CLI &amp; zero-CDN HTML reports</td>
+          <td><code>SessionGuard</code>, transactional <code>reserve_budget</code>/<code>SharedBudgetPool</code> (SQLite WAL), multi-cycle &amp; stagnation breakers, defense-in-depth security + MCP rug-pull pinning, versioned 2026-12-01 pricing catalog, Claude Code plugin + lock-safe hooks, native MCP server + <code>.mcpb</code>, STDIO proxy, CLI &amp; streaming HTML reports</td>
           <td>MIT open source via GitHub / <code>pip install</code> / Release <code>.mcpb</code></td>
         </tr>
         <tr>
-          <td><strong>Pro Production Policy &amp; MCP Pack</strong></td>
+          <td><strong>Pro Production Policy &amp; Fleet Pack</strong></td>
           <td><strong>$7 USD (one-time)</strong></td>
-          <td>5 production JSON policy profiles (incl. <code>claude_code_strict</code>), drop-in sync/async <code>MCPToolGuardMiddleware</code>, 15-vector injection/exfiltration suite, PII/secret redactor, Claude/Cursor MCP templates, FinOps Playbook &amp; email support</td>
+          <td>5 production JSON policy profiles (incl. <code>claude_code_strict</code>), sync/async <code>MCPToolGuardMiddleware</code>, multi-agent <code>MultiAgentFleetGuard</code> + executive Markdown reports, 15-vector injection/exfiltration suite, PII/secret redactor, Claude/Cursor MCP templates, FinOps Playbook &amp; email support</td>
           <td>Direct PayPal checkout + ZIP archive delivery</td>
+        </tr>
+        <tr>
+          <td><strong>Enterprise (Roadmap)</strong></td>
+          <td><strong>Custom</strong></td>
+          <td>Centralized org/project administration, RBAC &amp; signed policy bundles, SIEM/OTLP audit export, and private deployment</td>
+          <td>Available on commercial inquiry (<code>rolando@wachtendorff.cl</code>)</td>
         </tr>
       </tbody>
     </table>
@@ -457,7 +461,7 @@ claude mcp add agent-cost-guard -- uvx agent-cost-guard mcp-server
 # 4. Protect built-in Bash/Edit/WebFetch tools with live $2.50 USD cap + loop/injection hooks:
 agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup`,
         claudedesktop: `# Option A (1-Click Desktop Extension):
-# Download agent-cost-guard-mcp-0.6.2.mcpb from GitHub Releases and double-click to install.
+# Download agent-cost-guard-mcp-0.7.0.mcpb from GitHub Releases and double-click to install.
 
 # Option B (claude_desktop_config.json via uvx):
 {
@@ -477,7 +481,7 @@ agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --ba
   "mcpServers": {
     "agent-cost-guard": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "ghcr.io/rwachtendorff/agent-cost-guard:0.6.2"]
+      "args": ["run", "-i", "--rm", "ghcr.io/rwachtendorff/agent-cost-guard:0.7.0"]
     }
   }
 }`,

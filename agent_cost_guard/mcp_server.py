@@ -14,24 +14,30 @@ from typing import Any, Dict, List, Optional, TextIO
 
 from ._version import __version__
 from .config_wrap import audit_mcp_servers_config, wrap_mcp_servers_config
-from .guard import GuardConfig, PolicyViolationError, SessionGuard
-from .pricing import MODEL_PRICING_PER_1M, estimate_cost_usd
-from .report_html import load_jsonl_records
+from .pricing import (
+    MODEL_PRICING_PER_1M,
+    PRICING_CATALOG_SOURCES,
+    PRICING_CATALOG_VERSION,
+    estimate_cost_usd,
+    resolve_rate_spec,
+)
+from .report_html import iter_jsonl_records
+from .security import redact_sensitive_data, scan_text_security
 from .session_scan import scan_claude_sessions
 
 SUPPORTED_PROTOCOL_VERSION = "2024-11-05"
 SERVER_INSTRUCTIONS = (
-    "Use AgentCostGuard tools to estimate LLM turn costs, scan untrusted tool outputs for "
-    "prompt-injection or secret-exfiltration attempts, audit mcpServers configurations for "
-    "unprotected stdio servers, summarize AgentCostGuard JSONL traces, and retrospectively "
-    "audit Claude Code JSONL session logs for runaway loops and potential USD savings."
+    "Use AgentCostGuard tools to estimate LLM turn costs (including cache & reasoning tokens), "
+    "scan untrusted tool outputs for prompt-injection, obfuscation, or secret exfiltration, "
+    "audit mcpServers configurations for unprotected stdio servers, summarize AgentCostGuard "
+    "JSONL traces, and retrospectively audit Claude Code JSONL session logs."
 )
 
 MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "estimate_llm_cost",
         "title": "Estimate LLM Turn Cost",
-        "description": "Estimate USD cost for an LLM turn using built-in pricing across Gemini, OpenAI, Anthropic, and local models.",
+        "description": "Estimate USD cost for an LLM turn using provider-aware pricing across Gemini, OpenAI, Anthropic, DeepSeek, and local models.",
         "annotations": {
             "title": "Estimate LLM Turn Cost",
             "readOnlyHint": True,
@@ -46,6 +52,8 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "input_tokens": {"type": "integer", "minimum": 0},
                 "output_tokens": {"type": "integer", "minimum": 0},
                 "cached_input_tokens": {"type": "integer", "minimum": 0, "default": 0},
+                "cache_write_tokens": {"type": "integer", "minimum": 0, "default": 0},
+                "extra_reasoning_tokens": {"type": "integer", "minimum": 0, "default": 0},
             },
             "required": ["model", "input_tokens", "output_tokens"],
         },
@@ -53,7 +61,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "scan_prompt_injection",
         "title": "Scan Prompt Injection & Secret Exfiltration",
-        "description": "Scan untrusted tool output or retrieved text against AgentCostGuard prompt-injection and secret-exfiltration rules.",
+        "description": "Scan untrusted text with Unicode/Base64/Hex normalization, deterministic secret/PII detection, and weighted prompt-injection heuristics.",
         "annotations": {
             "title": "Scan Prompt Injection & Secret Exfiltration",
             "readOnlyHint": True,
@@ -66,6 +74,9 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "properties": {
                 "text": {"type": "string", "description": "Untrusted text payload to inspect."},
                 "source": {"type": "string", "default": "untrusted_text"},
+                "score_threshold": {"type": "number", "minimum": 0.1, "maximum": 1.0, "default": 0.6},
+                "block_on_secrets": {"type": "boolean", "default": False},
+                "detect_pii": {"type": "boolean", "default": False},
             },
             "required": ["text"],
         },
@@ -95,7 +106,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     {
         "name": "summarize_jsonl_trace",
         "title": "Summarize AgentCostGuard JSONL Trace",
-        "description": "Summarize total USD cost, tokens, steps, and blocked events from an AgentCostGuard JSONL trace file.",
+        "description": "Stream-summarize total USD cost, tokens, steps, and blocked/warning events from an AgentCostGuard JSONL trace file.",
         "annotations": {
             "title": "Summarize AgentCostGuard JSONL Trace",
             "readOnlyHint": True,
@@ -143,7 +154,7 @@ MCP_RESOURCES: List[Dict[str, Any]] = [
     {
         "uri": "agent-cost-guard://pricing/models",
         "name": "Built-in LLM Token Pricing Catalog",
-        "description": "USD per 1M input/output tokens for supported Gemini, OpenAI, Anthropic, DeepSeek, and local models.",
+        "description": "USD per 1M input/output tokens and cache multipliers for supported Gemini, OpenAI, Anthropic, DeepSeek, and local models.",
         "mimeType": "application/json",
     },
     {
@@ -157,7 +168,7 @@ MCP_RESOURCES: List[Dict[str, Any]] = [
 MCP_PROMPTS: List[Dict[str, Any]] = [
     {
         "name": "audit-ai-spend",
-        "description": "Audit local Claude Code / agent JSONL sessions for runaway loops, spend breakdown, and potential USD savings.",
+        "description": "Audit local Claude Code / agent JSONL sessions for runaway spend, loops, and potential USD savings.",
         "arguments": [
             {
                 "name": "repeat_limit",
@@ -182,16 +193,32 @@ MCP_PROMPTS: List[Dict[str, Any]] = [
 
 def read_mcp_resource(uri: str) -> Optional[Dict[str, Any]]:
     if uri == "agent-cost-guard://pricing/models":
-        catalog = {
-            model: {"input_usd_per_1m": rates[0], "output_usd_per_1m": rates[1]}
-            for model, rates in sorted(MODEL_PRICING_PER_1M.items())
-        }
+        catalog = {}
+        for model in sorted(MODEL_PRICING_PER_1M):
+            spec = resolve_rate_spec(model)
+            catalog[model] = {
+                "input_usd_per_1m": spec.input_usd_per_1m,
+                "output_usd_per_1m": spec.output_usd_per_1m,
+                "cached_read_discount": spec.cached_read_discount,
+                "cache_write_multiplier": spec.cache_write_multiplier,
+                "effective_date": spec.effective_date,
+                "source_url": spec.source_url,
+                "provider": spec.provider,
+            }
         return {
             "contents": [
                 {
                     "uri": uri,
                     "mimeType": "application/json",
-                    "text": json.dumps({"version": __version__, "models": catalog}, indent=2),
+                    "text": json.dumps(
+                        {
+                            "version": __version__,
+                            "catalog_version": PRICING_CATALOG_VERSION,
+                            "sources": PRICING_CATALOG_SOURCES,
+                            "models": catalog,
+                        },
+                        indent=2,
+                    ),
                 }
             ]
         }
@@ -200,7 +227,7 @@ def read_mcp_resource(uri: str) -> Optional[Dict[str, Any]]:
             f"# AgentCostGuard v{__version__} Quick Reference\n\n"
             "- `agent-cost-guard doctor`: Check local MCP configs, Claude Code hooks, and past session loop savings.\n"
             "- `agent-cost-guard scan-sessions --html claude_audit.html`: Audit ~/.claude/projects JSONL logs.\n"
-            "- `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup`: Live USD + loop hooks.\n"
+            "- `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup`: Lock-safe USD + loop hooks.\n"
             "- `agent-cost-guard wrap-config --discover --repeat-limit 3 --write --backup`: Wrap unprotected stdio MCP servers.\n"
             "- `agent-cost-guard mcp-server`: Run this native MCP server (5 tools, 2 resources, 2 prompts).\n"
         )
@@ -264,14 +291,29 @@ def call_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         tin = int(arguments.get("input_tokens") or 0)
         tout = int(arguments.get("output_tokens") or 0)
         tcached = int(arguments.get("cached_input_tokens") or 0)
-        cost = estimate_cost_usd(model, input_tokens=tin, output_tokens=tout, cached_input_tokens=tcached)
+        twrite = int(arguments.get("cache_write_tokens") or 0)
+        treason = int(arguments.get("extra_reasoning_tokens") or 0)
+        spec = resolve_rate_spec(model)
+        cost = estimate_cost_usd(
+            model,
+            input_tokens=tin,
+            output_tokens=tout,
+            cached_input_tokens=tcached,
+            cache_write_tokens=twrite,
+            extra_reasoning_tokens=treason,
+        )
         return _tool_result(
             {
                 "model": model,
-                "known_pricing": model in MODEL_PRICING_PER_1M,
+                "provider": spec.provider,
+                "known_pricing": model.lower() in MODEL_PRICING_PER_1M,
+                "cached_read_discount": spec.cached_read_discount,
+                "cache_write_multiplier": spec.cache_write_multiplier,
                 "input_tokens": tin,
                 "output_tokens": tout,
                 "cached_input_tokens": tcached,
+                "cache_write_tokens": twrite,
+                "extra_reasoning_tokens": treason,
                 "estimated_cost_usd": round(cost, 8),
             }
         )
@@ -279,19 +321,37 @@ def call_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if name == "scan_prompt_injection":
         text = str(arguments.get("text") or "")
         source = str(arguments.get("source") or "untrusted_text")
-        guard = SessionGuard("mcp-scan", GuardConfig())
-        try:
-            guard.check_text_policy(text, source=source)
-            return _tool_result({"safe": True, "source": source, "matched_rule": None})
-        except PolicyViolationError as exc:
-            return _tool_result({"safe": False, "source": source, "reason": str(exc)})
+        threshold = float(arguments.get("score_threshold") or 0.60)
+        block_secrets = bool(arguments.get("block_on_secrets", False))
+        detect_pii = bool(arguments.get("detect_pii", False))
+
+        scan = scan_text_security(
+            text,
+            score_threshold=threshold,
+            block_on_secrets=block_secrets,
+            detect_pii=detect_pii,
+        )
+        payload: Dict[str, Any] = {
+            "safe": scan.safe,
+            "source": source,
+            "risk_score": scan.risk_score,
+            "control_type": scan.control_type,
+            "matched_rules": list(scan.matched_rules),
+            "evasion_signals": list(scan.evasion_signals),
+            "detected_secrets": list(scan.detected_secrets),
+            "reason": scan.reason or None,
+        }
+        if scan.detected_secrets:
+            redacted, _ = redact_sensitive_data(text, redact_pii=detect_pii)
+            payload["redacted_preview"] = redacted[:500]
+        return _tool_result(payload)
 
     if name == "audit_mcp_config":
         cfg = arguments.get("config")
         if not isinstance(cfg, dict):
             return _tool_result({"error": "'config' must be an object containing 'mcpServers'"}, is_error=True)
         audit = audit_mcp_servers_config(cfg)
-        payload: Dict[str, Any] = {"audit": audit}
+        payload = {"audit": audit}
         if arguments.get("include_wrapped_preview", True):
             wrapped_cfg, wrapped, skipped = wrap_mcp_servers_config(
                 cfg,
@@ -308,28 +368,34 @@ def call_mcp_tool(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         p = Path(path_str).expanduser()
         if not p.exists():
             return _tool_result({"error": f"Trace file not found: {p}"}, is_error=True)
-        records = load_jsonl_records(p)
-        total_cost = round(sum(float(r.get("cost_usd") or 0.0) for r in records), 6)
-        total_in = sum(int(r.get("input_tokens") or 0) for r in records)
-        total_out = sum(int(r.get("output_tokens") or 0) for r in records)
-        blocked = [r for r in records if str(r.get("status") or "ok") != "ok"]
+        total_records = 0
+        total_cost = 0.0
+        total_in = 0
+        total_out = 0
+        blocked_events: List[Dict[str, Any]] = []
+        for r in iter_jsonl_records(p):
+            total_records += 1
+            total_cost += float(r.get("cost_usd") or 0.0)
+            total_in += int(r.get("input_tokens") or 0)
+            total_out += int(r.get("output_tokens") or 0)
+            if str(r.get("status") or "ok") != "ok" and len(blocked_events) < 100:
+                blocked_events.append(
+                    {
+                        "step_index": r.get("step_index"),
+                        "tool_name": r.get("tool_name"),
+                        "status": r.get("status"),
+                        "note": r.get("note"),
+                    }
+                )
         return _tool_result(
             {
                 "jsonl_path": str(p),
-                "total_records": len(records),
+                "total_records": total_records,
                 "total_input_tokens": total_in,
                 "total_output_tokens": total_out,
-                "total_cost_usd": total_cost,
-                "blocked_count": len(blocked),
-                "blocked_events": [
-                    {
-                        "step_index": b.get("step_index"),
-                        "tool_name": b.get("tool_name"),
-                        "status": b.get("status"),
-                        "note": b.get("note"),
-                    }
-                    for b in blocked
-                ],
+                "total_cost_usd": round(total_cost, 6),
+                "blocked_count": len(blocked_events),
+                "blocked_events": blocked_events,
             }
         )
 

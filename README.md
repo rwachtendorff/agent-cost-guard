@@ -14,38 +14,40 @@ Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install (PyPI):** `pip install agent-cost-guard` (or zero-install via `uvx agent-cost-guard mcp-server`)
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.6.2`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.6.2/agent-cost-guard-mcp-0.6.2.mcpb
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.0`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.0/agent-cost-guard-mcp-0.7.0.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/
 - **Live HTML Audit Demo:** https://rwachtendorff.github.io/agent-cost-guard/demo-report.html
-- **Pro Production Policy & MCP Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
+- **Architecture & Security Guarantees:** [`docs/ARCHITECTURE_AND_SECURITY.md`](docs/ARCHITECTURE_AND_SECURITY.md) | [`SECURITY.md`](SECURITY.md) | [`sbom.cdx.json`](sbom.cdx.json)
+- **Competitive Matrix & Tiers:** [`docs/COMPETITIVE_AND_TIERS.md`](docs/COMPETITIVE_AND_TIERS.md)
+- **Pro Production Policy & Fleet Pack ($7 USD):** https://www.paypal.com/paypalme/rwachtendorff/7USD
 
 ## Why this exists
 Most agent frameworks make it easy to start a tool loop, and surprisingly easy to wake up to a $40–$200 surprise bill because an agent retried the same failing call 35 times.
 
 `agent-cost-guard` runs purely on Python 3.9+ standard library (zero external dependencies, zero telemetry, 100% local) and gives you:
 
-- **Hard USD & Token Caps (`BudgetExceededError`)** across Gemini, OpenAI, Anthropic, or custom/local models.
-- **Tool Loop & Oscillation Detection (`LoopDetectedError`)** using canonical SHA-256 argument hashing + sliding-window ping-pong detection.
-- **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`)** to wrap any Claude Desktop, Cursor, Windsurf, or Hermes stdio MCP server without changing server code.
-- **Native MCP Server (`agent-cost-guard mcp-server`)** exposing 5 tools (`estimate_llm_cost`, `scan_prompt_injection`, `audit_mcp_config`, `summarize_jsonl_trace`, `audit_claude_sessions`), 2 MCP resources (`pricing/models`, `docs/quick-reference`), and 2 guided prompts (`audit-ai-spend`, `harden-mcp-workspace`) over JSON-RPC 2.0 stdio (plus ready-to-build `Dockerfile`).
-- **1-Second Health Check (`agent-cost-guard doctor`)** to verify unprotected MCP configs, active Claude Code hooks, and historical loop savings in one pass.
-- **Retrospective Claude Code Session Audit (`agent-cost-guard scan-sessions`)** to scan `~/.claude/projects/*/*.jsonl`, quantify real spend by model/tool, catch historical retry/ping-pong loops, and compute potential USD savings.
-- **Claude Code Plugin & `PreToolUse`/`PostToolUse` Hooks (`claude-hook` / `install-hooks`):** Stop infinite `Bash`/`Edit`/`WebFetch` retry loops, enforce live `--max-usd` session budgets directly from Claude Code transcripts, and block prompt-injected outputs in real time.
-- **Auto-Discovery Audit & Wrapper (`audit` / `wrap-config --discover`)** to scan and protect existing Claude, Cursor, Windsurf, and VS Code MCP configs.
-- **Tool & Untrusted-Text Guardrails (`PolicyViolationError`)** to block forbidden tools or prompt-injection attempts inside scraped content.
-- **Structured JSONL Trace + Standalone HTML Audit Report** (`agent-cost-guard report trace.jsonl`).
+- **Preventive Budget Ledger & Multi-Agent Pools (`reserve_budget` / `SharedBudgetPool`):** Reserves worst-case USD, token, step, and concurrency capacity *before* dispatching provider calls, reconciles actual spend afterward, and coordinates concurrent threads/processes atomically via **SQLite WAL** (`BEGIN IMMEDIATE`).
+- **Explicit Cost Attribution & Deduplication:** Separates `provider_usage` vs `mcp_traffic_estimate` vs `unbilled` transport, preserves already-incurred spend when a subsequent tool/output is blocked, and deduplicates repeated deliveries by `event_id`.
+- **Versioned Provider-Aware Pricing Catalog (`2026-12-01`):** Differentiated cache read/write multipliers (Anthropic `0.10x`/`1.25x`, Gemini `0.25x` + `thoughts_token_count`, OpenAI `0.10x–0.50x`), `standard`/`batch`/`flex` modalities, and configurable policies for unknown models (`error`, `warn_conservative`, `fallback_conservative`).
+- **Multi-Pattern Loop & Stagnation Detection (`LoopDetectedError`):** Identical consecutive repeats, `K`-step cycles (`A->B->C->A->B->C`), quasi-identical retries (ignoring volatile keys like `timestamp`/`attempt`), sliding-window tool storms, and repeated-outcome lack-of-progress detection.
+- **Defense-in-Depth Security Engine (`security.py`):** Invisible Unicode & `NFKC` normalization, Base64/Hex/URL de-obfuscation, weighted prompt-injection scoring (`block` / `warn` / `observe` modes), deterministic secret & Luhn-validated PII detection/redaction, scoped `PolicyRule` authorization, and MCP `tools/list` SHA-256 pinning (`ToolCatalogVerifier`) against tool poisoning and rug-pulls.
+- **MCP STDIO Circuit-Breaker Proxy (`agent-cost-guard mcp-proxy`):** Reserves in-flight capacity for simultaneous `tools/call` requests, inspects `tools/list`, scans arguments & outputs, and enforces token/USD/concurrency caps.
+- **Native MCP Server (`agent-cost-guard mcp-server`):** 5 tools, 2 resources, and 2 guided prompts over JSON-RPC 2.0 stdio (plus `Dockerfile` & `.mcpb`).
+- **Lock-Protected Claude Code Hooks & Session Audit (`install-hooks` / `scan-sessions` / `doctor`):** `fcntl.flock` inter-process locking, live `--max-usd` transcript evaluation, and retrospective ROI audits.
+
+> **Important Scope Boundary:** Strict pre-spend budget guarantees apply only when `reserve_budget()` / `guarded_llm_call()` or the MCP proxy intercepts requests *before* dispatching to the provider. Post-hoc hooks/adapters (`record_llm_response`, `claude-hook --max-usd`) account incurred spend accurately and halt *subsequent* calls, but cannot cancel an already-billed upstream API turn.
 
 ## Measured Benchmark (`examples/benchmark_loop.py`)
 
 | Scenario | Model | Unprotected Cost | Guarded Cost | Blocked At | Cost Reduction |
 |---|---|---:|---:|---:|---:|
-| Identical retry loop (40 steps) | `claude-3.7-sonnet` | $3.9240 (1,240,800 tok) | $0.0945 (26,460 tok) | Step 4 (`LoopDetectedError`) | **97.59%** |
-| Ping-pong oscillation `A <-> B` (30 steps) | `gpt-4o` | $1.5353 (579,900 tok) | $0.1153 (40,400 tok) | Step 6 (`LoopDetectedError`) | **92.49%** |
+| Identical retry loop (40 steps) | `claude-3.7-sonnet` | $3.9240 (1,240,800 tok) | $0.1332 (37,680 tok, incl. step 4 incurred) | Step 4 (`LoopDetectedError`) | **96.61%** |
+| Ping-pong oscillation `A <-> B` (30 steps) | `gpt-4o` | $1.5353 (579,900 tok) | $0.1451 (51,180 tok, incl. step 6 incurred) | Step 6 (`LoopDetectedError`) | **90.55%** |
 
-Measured overhead across 1,000 turns: **~9.9 µs per turn**.
+Measured overhead across 1,000 turns (with full transactional ledger & security normalization): **~96.2 µs (< 0.1 ms) per turn**.
 
 ## Quick Start
 
@@ -109,7 +111,7 @@ agent-cost-guard mcp-server
 agent-cost-guard doctor
 agent-cost-guard scan-sessions --html claude_audit.html
 
-# Quick CLI cost estimate or list all 32 built-in 2026 model rates:
+# Quick CLI cost estimate or list all 34 built-in 2026 model rates:
 agent-cost-guard estimate gpt-5 --input-tokens 50000 --output-tokens 5000
 agent-cost-guard estimate --list-models
 
@@ -145,11 +147,12 @@ Drop-in `claude_desktop_config.json` / Cursor `mcp.json` snippet:
 python3 -m unittest discover -s tests -v
 ```
 
-## Pro Production Policy & MCP Pack ($7 USD)
+## Pro Production Policy & Fleet Pack ($7 USD)
 
-The core library above is MIT-licensed and free forever. If you want production-ready presets and plug-and-play integration assets:
+The core library above is MIT-licensed and free forever. If you want production-ready presets, multi-agent fleet orchestration, and plug-and-play integration assets:
 
 - **5 pre-tuned JSON policy profiles** (`Gemini 2.5`, `GPT-4o/4.1`, `Claude 3.7/4`, `claude_code_strict`, local Ollama)
+- **Multi-agent Fleet Orchestrator (`MultiAgentFleetGuard` in `enterprise_policies.py`):** shared SQLite-WAL budget pools + scoped `PolicyRule`s + executive FinOps Markdown summary reports
 - **Drop-in sync & async MCP tool-wrapper middleware** (`MCPToolGuardMiddleware` in `mcp_wrapper_middleware.py`) with automatic turn accounting
 - **Extended 15-vector prompt-injection & secret-exfiltration test suite**
 - **Zero-dep PII & Secret Redactor** (`redact_secrets` / `redact_record`) for safe JSONL audit sharing
