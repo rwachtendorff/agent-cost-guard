@@ -28,7 +28,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Run unit, regression, concurrency, fuzz & soak tests
         run: python -m unittest discover -s tests -v
-      - name: Run Pro Pack tests
+      - name: Run Pro Pack tests (when present)
+        if: hashFiles('pro_pack/pro/test_pro_pack.py') != ''
         env:
           PYTHONPATH: ".:pro_pack"
         run: python -m unittest discover -s pro_pack/pro -v

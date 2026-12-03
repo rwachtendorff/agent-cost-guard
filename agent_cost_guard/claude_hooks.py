@@ -16,6 +16,7 @@ import re
 import shlex
 import sys
 import time
+import uuid
 import warnings
 from collections import deque
 from contextlib import contextmanager
@@ -26,6 +27,11 @@ try:
     import fcntl
 except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    msvcrt = None  # type: ignore[assignment]
 
 from .guard import (
     GuardConfig,
@@ -47,17 +53,27 @@ def _safe_session_filename(session_id: str) -> str:
 
 @contextmanager
 def _session_file_lock(state_file: Path) -> Iterator[None]:
-    """Acquire an advisory inter-process lock when fcntl is available."""
+    """Acquire an advisory inter-process lock (POSIX fcntl or Windows msvcrt)."""
     state_file.parent.mkdir(parents=True, exist_ok=True)
     lock_path = state_file.with_suffix(".lock")
-    with open(lock_path, "a+", encoding="utf-8") as lock_fh:
+    with open(lock_path, "a+b") as lock_fh:
         if fcntl is not None:
             fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        elif msvcrt is not None:  # pragma: no cover - Windows
+            lock_fh.seek(0)
+            if lock_fh.tell() == 0 and lock_path.stat().st_size == 0:
+                lock_fh.write(b"0")
+                lock_fh.flush()
+            lock_fh.seek(0)
+            msvcrt.locking(lock_fh.fileno(), msvcrt.LK_LOCK, 1)
         try:
             yield
         finally:
             if fcntl is not None:
                 fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+            elif msvcrt is not None:  # pragma: no cover - Windows
+                lock_fh.seek(0)
+                msvcrt.locking(lock_fh.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def _flatten_text(value: Any) -> str:
@@ -140,7 +156,7 @@ def _resolve_transcript_cost(event: Dict[str, Any], state: Dict[str, Any]) -> fl
 
 def _save_session_state(state_file: Path, state: Dict[str, Any]) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = state_file.with_suffix(".tmp")
+    tmp_path = state_file.with_name(f"{state_file.name}.{uuid.uuid4().hex[:8]}.tmp")
     tmp_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp_path, state_file)
 

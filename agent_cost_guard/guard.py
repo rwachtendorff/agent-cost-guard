@@ -224,70 +224,79 @@ class SharedBudgetPool:
 
     def _connect(self) -> sqlite3.Connection:
         assert self.db_path is not None
-        conn = sqlite3.connect(str(self.db_path), timeout=10.0, isolation_level=None)
-        conn.execute("PRAGMA journal_mode=WAL;")
+        conn = sqlite3.connect(str(self.db_path), timeout=15.0, isolation_level=None)
+        conn.execute("PRAGMA busy_timeout=10000;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
     def _init_db(self) -> None:
         assert self.db_path is not None
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = self._connect()
-        try:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pool_scopes (
-                    scope_id TEXT PRIMARY KEY,
-                    spent_usd REAL NOT NULL DEFAULT 0.0,
-                    spent_tokens INTEGER NOT NULL DEFAULT 0
+        for attempt in range(20):
+            conn = self._connect()
+            try:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pool_scopes (
+                        scope_id TEXT PRIMARY KEY,
+                        spent_usd REAL NOT NULL DEFAULT 0.0,
+                        spent_tokens INTEGER NOT NULL DEFAULT 0
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pool_reservations (
-                    reservation_id TEXT PRIMARY KEY,
-                    scope_id TEXT NOT NULL,
-                    reserved_usd REAL NOT NULL,
-                    reserved_tokens INTEGER NOT NULL,
-                    created_at REAL NOT NULL
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pool_reservations (
+                        reservation_id TEXT PRIMARY KEY,
+                        scope_id TEXT NOT NULL,
+                        reserved_usd REAL NOT NULL,
+                        reserved_tokens INTEGER NOT NULL,
+                        created_at REAL NOT NULL
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pool_ledger (
-                    entry_id TEXT PRIMARY KEY,
-                    timestamp_utc REAL NOT NULL,
-                    action TEXT NOT NULL,
-                    session_id TEXT NOT NULL,
-                    scope_id TEXT NOT NULL,
-                    reservation_id TEXT,
-                    delta_usd REAL NOT NULL,
-                    delta_tokens INTEGER NOT NULL,
-                    cost_source TEXT NOT NULL,
-                    step_index INTEGER NOT NULL,
-                    note TEXT
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pool_ledger (
+                        entry_id TEXT PRIMARY KEY,
+                        timestamp_utc REAL NOT NULL,
+                        action TEXT NOT NULL,
+                        session_id TEXT NOT NULL,
+                        scope_id TEXT NOT NULL,
+                        reservation_id TEXT,
+                        delta_usd REAL NOT NULL,
+                        delta_tokens INTEGER NOT NULL,
+                        cost_source TEXT NOT NULL,
+                        step_index INTEGER NOT NULL,
+                        note TEXT
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pool_seen_events (
-                    scope_id TEXT NOT NULL,
-                    event_id TEXT NOT NULL,
-                    created_at REAL NOT NULL,
-                    PRIMARY KEY (scope_id, event_id)
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS pool_seen_events (
+                        scope_id TEXT NOT NULL,
+                        event_id TEXT NOT NULL,
+                        created_at REAL NOT NULL,
+                        PRIMARY KEY (scope_id, event_id)
+                    )
+                    """
                 )
-                """
-            )
-            conn.execute(
-                "INSERT OR IGNORE INTO pool_scopes (scope_id, spent_usd, spent_tokens) VALUES (?, 0.0, 0)",
-                (self.scope_id,),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+                conn.execute(
+                    "INSERT OR IGNORE INTO pool_scopes (scope_id, spent_usd, spent_tokens) VALUES (?, 0.0, 0)",
+                    (self.scope_id,),
+                )
+                conn.commit()
+                return
+            except sqlite3.OperationalError as exc:
+                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                    if attempt < 19:
+                        time.sleep(0.05)
+                        continue
+                raise
+            finally:
+                conn.close()
 
     def _record_mem_ledger(
         self,

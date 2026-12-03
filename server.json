@@ -30,7 +30,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.0/agent-cost-guard-mcp-0.7.0.mcpb",
-      "fileSha256": "8f41b413d8488af841452b56b04f2a02cc6787f7dc16d027271cee3cb2e519a2",
+      "fileSha256": "c93515787c3f0f9fc505bf8324548a4da1955be40047dcf6a86da7779c5c0fa9",
       "transport": {
         "type": "stdio"
       }
