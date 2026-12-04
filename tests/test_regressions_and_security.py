@@ -702,7 +702,7 @@ class TestAuditRegressionsAndSecurity(unittest.TestCase):
             db_p = Path(tmp) / "crash_recovery.sqlite"
             state_p = Path(tmp) / "worker_state.json"
 
-            pool1 = SharedBudgetPool(max_cost_usd=0.05, scope_id="crash-org", reservation_ttl_s=0.05, db_path=db_p)
+            pool1 = SharedBudgetPool(max_cost_usd=0.05, scope_id="crash-org", reservation_ttl_s=300.0, db_path=db_p)
             g1 = SessionGuard("worker-1", GuardConfig(max_cost_usd=0.05, state_path=str(state_p)), shared_pool=pool1)
             # Worker reserves $0.04 and "crashes" without calling commit or release
             g1.reserve_budget("gpt-4o", estimated_input_tokens=16_000, max_output_tokens=0)
