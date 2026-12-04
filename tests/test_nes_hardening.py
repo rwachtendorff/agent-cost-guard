@@ -14,16 +14,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import agent_cost_guard
-from agent_cost_guard import (
+import agent_cost_guard  # noqa: E402
+from agent_cost_guard import (  # noqa: E402
     GuardConfig,
     GuardError,
     MCPStdioProxy,
     SessionGuard,
     SharedBudgetPool,
 )
-from agent_cost_guard.claude_hooks import _load_session_state
-from scripts import build_mcpb, collect_metrics, generate_sbom
+from agent_cost_guard.claude_hooks import _load_session_state  # noqa: E402
+from scripts import build_mcpb, collect_metrics, generate_sbom  # noqa: E402
 
 
 class TestOla1Hardening(unittest.TestCase):
@@ -68,18 +68,34 @@ class TestOla1Hardening(unittest.TestCase):
                     fail_on_corrupted_state=True,
                 )
 
+            # Non-dict JSON ([], null) and malformed nested schema must also warn/fail closed
+            for bad_payload in ("[]", "null", '{"session_id": "s-corrupt", "spend_by_model": "not-a-dict"}'):
+                state_path.write_text(bad_payload, encoding="utf-8")
+                with warnings.catch_warnings(record=True) as w_bad:
+                    warnings.simplefilter("always")
+                    g_bad = SessionGuard.load_or_create("s-corrupt", GuardConfig(state_path=str(state_path)))
+                self.assertEqual(g_bad.step_count, 0)
+                self.assertTrue(any(issubclass(w.category, RuntimeWarning) for w in w_bad), bad_payload)
+                with self.assertRaises(GuardError):
+                    SessionGuard.load_or_create(
+                        "s-corrupt",
+                        GuardConfig(state_path=str(state_path)),
+                        fail_on_corrupted_state=True,
+                    )
+
     def test_claude_hooks_corrupted_state_emits_warning(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             state_file = Path(td) / "hook_corrupt.json"
-            state_file.write_text("{corrupt", encoding="utf-8")
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter("always")
-                st = _load_session_state(state_file)
-            self.assertEqual(st["step_count"], 0)
-            self.assertTrue(
-                any(issubclass(w.category, RuntimeWarning) for w in caught),
-                "Corrupted Claude hook state must emit a RuntimeWarning",
-            )
+            for bad_payload in ("{corrupt", "[]", "null"):
+                state_file.write_text(bad_payload, encoding="utf-8")
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    st = _load_session_state(state_file)
+                self.assertEqual(st["step_count"], 0)
+                self.assertTrue(
+                    any(issubclass(w.category, RuntimeWarning) for w in caught),
+                    f"Corrupted Claude hook state ({bad_payload}) must emit a RuntimeWarning",
+                )
 
     def test_mcp_proxy_deterministic_clock_ttl_eviction(self) -> None:
         now = [1000.0]
@@ -125,10 +141,25 @@ class TestOla1Hardening(unittest.TestCase):
         self.assertEqual(json.loads(err_d or "{}")["error"]["data"]["guard"], "pending_overflow")
 
     def test_collect_metrics_rejects_non_https_schemes(self) -> None:
+        for bad in (
+            "file:///etc/passwd",
+            "http://example.com",
+            "https://",
+            "https:///only-path",
+            "https://example.com\r\nX-Injected: 1",
+        ):
+            with self.assertRaises(ValueError):
+                collect_metrics.http_json(bad)
+            with self.assertRaises(ValueError):
+                collect_metrics.http_text(bad)
+
+        # Redirect handler must reject downgrade redirects to http:// or empty netloc
+        handler = collect_metrics._HTTPSOnlyRedirectHandler()
+        import urllib.request
+
+        req = urllib.request.Request("https://api.github.com/repos/x/y")
         with self.assertRaises(ValueError):
-            collect_metrics.http_json("file:///etc/passwd")
-        with self.assertRaises(ValueError):
-            collect_metrics.http_text("http://example.com")
+            handler.redirect_request(req, None, 302, "Found", {}, "http://downgrade.example/x")
 
     def test_sbom_and_mcpb_builds_are_lf_reproducible_on_windows(self) -> None:
         bom = generate_sbom.build_sbom()

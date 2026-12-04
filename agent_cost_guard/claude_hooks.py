@@ -106,19 +106,20 @@ def _load_session_state(state_file: Path) -> Dict[str, Any]:
         return _empty_state()
     try:
         data = json.loads(state_file.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return {
-                "step_count": int(data.get("step_count") or 0),
-                "recent_sigs": list(data.get("recent_sigs") or []),
-                "recent_quasi_sigs": list(data.get("recent_quasi_sigs") or []),
-                "recent_tools": list(data.get("recent_tools") or []),
-                "blocked_count": int(data.get("blocked_count") or 0),
-                "transcript_path": data.get("transcript_path"),
-                "transcript_mtime_ns": int(data.get("transcript_mtime_ns") or 0),
-                "transcript_size": int(data.get("transcript_size") or 0),
-                "transcript_cost_usd": float(data.get("transcript_cost_usd") or 0.0),
-            }
-    except (OSError, ValueError, TypeError) as exc:
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected JSON object in hook state file, got {type(data).__name__}")
+        return {
+            "step_count": int(data.get("step_count") or 0),
+            "recent_sigs": list(data.get("recent_sigs") or []),
+            "recent_quasi_sigs": list(data.get("recent_quasi_sigs") or []),
+            "recent_tools": list(data.get("recent_tools") or []),
+            "blocked_count": int(data.get("blocked_count") or 0),
+            "transcript_path": data.get("transcript_path"),
+            "transcript_mtime_ns": int(data.get("transcript_mtime_ns") or 0),
+            "transcript_size": int(data.get("transcript_size") or 0),
+            "transcript_cost_usd": float(data.get("transcript_cost_usd") or 0.0),
+        }
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
         warnings.warn(
             f"Corrupted Claude hook session state '{state_file}': {exc}; resetting session state.",
             RuntimeWarning,

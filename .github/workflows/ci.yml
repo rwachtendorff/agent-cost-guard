@@ -65,9 +65,11 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run Pro Pack tests (when present)
         if: hashFiles('pro_pack/pro/test_pro_pack.py') != ''
-        env:
-          PYTHONPATH: ".:pro_pack"
-        run: python -m unittest discover -s pro_pack/pro -v
+        run: >
+          python -c "import sys, unittest; sys.path[:0] = ['.', 'pro_pack'];
+          suite = unittest.defaultTestLoader.discover('pro_pack/pro');
+          res = unittest.TextTestRunner(verbosity=2).run(suite);
+          sys.exit(0 if res.wasSuccessful() else 1)"
       - name: Run reproducible benchmark sanity check
         run: python examples/benchmark_loop.py
       - name: Verify clean package install & CLI smoke

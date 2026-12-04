@@ -892,7 +892,9 @@ class SessionGuard:
             if p.is_file():
                 try:
                     data = json.loads(p.read_text(encoding="utf-8"))
-                    if isinstance(data, dict) and data.get("session_id") == session_id:
+                    if not isinstance(data, dict):
+                        raise ValueError(f"Expected JSON object in state file, got {type(data).__name__}")
+                    if data.get("session_id") == session_id:
                         guard.total_cost_usd = float(data.get("total_cost_usd") or 0.0)
                         guard.reported_provider_cost_usd = float(data.get("reported_provider_cost_usd") or 0.0)
                         guard.estimated_mcp_cost_usd = float(data.get("estimated_mcp_cost_usd") or 0.0)
@@ -918,7 +920,7 @@ class SessionGuard:
                             for rid in orphan_ids:
                                 shared_pool.release(str(rid), session_id=session_id, note="crash_recovery_orphan")
                             guard.save_state()
-                except (OSError, ValueError, TypeError) as exc:
+                except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
                     if fail_on_corrupted_state:
                         raise GuardError(
                             f"Corrupted or unreadable SessionGuard state file '{p}': {exc}"

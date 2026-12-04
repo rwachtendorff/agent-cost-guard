@@ -8,6 +8,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,9 +25,21 @@ TRACKED_ITEMS = [
 
 
 def _validate_https_url(url: str) -> str:
-    if not url.startswith("https://"):
-        raise ValueError(f"Only https:// URLs are permitted, got: {url!r}")
+    if any(ch in url for ch in ("\r", "\n")):
+        raise ValueError(f"Control characters are not permitted in URL: {url!r}")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Only valid https:// URLs with a host are permitted, got: {url!r}")
     return url
+
+
+class _HTTPSOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        _validate_https_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_HTTPS_OPENER = urllib.request.build_opener(_HTTPSOnlyRedirectHandler())
 
 
 def http_json(url: str, headers: dict[str, str] | None = None) -> tuple[int, object]:
@@ -35,8 +48,8 @@ def http_json(url: str, headers: dict[str, str] | None = None) -> tuple[int, obj
         safe_url, headers=headers or {"User-Agent": "agent-cost-guard-metrics"}
     )
     try:
-        # Scheme strictly validated to https:// by _validate_https_url above
-        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310  # nosec B310
+        # Scheme, host, and redirects strictly restricted to https:// via _HTTPS_OPENER
+        with _HTTPS_OPENER.open(req, timeout=20) as resp:  # noqa: S310
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return exc.code, {"error": exc.read().decode("utf-8", errors="replace")[:300]}
@@ -48,8 +61,8 @@ def http_text(url: str) -> tuple[int, str]:
     safe_url = _validate_https_url(url)
     req = urllib.request.Request(safe_url, headers={"User-Agent": "Mozilla/5.0"})  # noqa: S310
     try:
-        # Scheme strictly validated to https:// by _validate_https_url above
-        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310  # nosec B310
+        # Scheme, host, and redirects strictly restricted to https:// via _HTTPS_OPENER
+        with _HTTPS_OPENER.open(req, timeout=20) as resp:  # noqa: S310
             return resp.status, resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return exc.code, ""
