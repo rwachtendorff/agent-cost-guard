@@ -12,14 +12,19 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from agent_cost_guard import __version__
+from agent_cost_guard import __version__  # noqa: E402
+
+
+def _read_lf_bytes(path: Path) -> bytes:
+    """Read text/code file bytes normalized to LF for cross-platform reproducible builds."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
 
 
 def build_sbom(version: str = __version__) -> dict:
     pkg_dir = ROOT / "agent_cost_guard"
     file_hashes = []
     for py in sorted(pkg_dir.glob("*.py")):
-        digest = hashlib.sha256(py.read_bytes()).hexdigest()
+        digest = hashlib.sha256(_read_lf_bytes(py)).hexdigest()
         file_hashes.append(
             {
                 "name": f"agent_cost_guard/{py.name}",
@@ -31,7 +36,7 @@ def build_sbom(version: str = __version__) -> dict:
     data_dir = pkg_dir / "data"
     if data_dir.is_dir():
         for df in sorted(data_dir.glob("*.json")):
-            digest = hashlib.sha256(df.read_bytes()).hexdigest()
+            digest = hashlib.sha256(_read_lf_bytes(df)).hexdigest()
             file_hashes.append(
                 {
                     "name": f"agent_cost_guard/data/{df.name}",
@@ -54,7 +59,9 @@ def build_sbom(version: str = __version__) -> dict:
                 "version": version,
                 "purl": f"pkg:pypi/agent-cost-guard@{version}",
                 "licenses": [{"license": {"id": "MIT"}}],
-                "description": "Zero-dependency Python circuit breaker, preventive FinOps control, and MCP security guardrails.",
+                "description": (
+                    "Zero-dependency Python circuit breaker, preventive FinOps control, and MCP security guardrails."
+                ),
             }
         },
         "components": file_hashes,

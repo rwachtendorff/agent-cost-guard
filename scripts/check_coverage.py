@@ -12,7 +12,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-CRITICAL_FILES = ("guard.py", "security.py", "pricing.py", "adapters.py", "integrations.py")
+CRITICAL_FILES = (
+    "guard.py",
+    "security.py",
+    "pricing.py",
+    "adapters.py",
+    "integrations.py",
+    "mcp_proxy.py",
+    "claude_hooks.py",
+    "mcp_server.py",
+)
 
 
 def _executable_lines(py_path: pathlib.Path) -> set[int]:
@@ -22,7 +31,11 @@ def _executable_lines(py_path: pathlib.Path) -> set[int]:
     for node in ast.walk(tree):
         if isinstance(node, ast.stmt):
             # Ignore pure docstrings and TYPE_CHECKING blocks
-            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
                 continue
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 # Only count the def/class header line, not decorator/body spans

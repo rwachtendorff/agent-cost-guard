@@ -23,16 +23,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, TextIO, Tuple
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - Windows fallback
-    fcntl = None  # type: ignore[assignment]
-
-try:
-    import msvcrt
-except ImportError:  # pragma: no cover - POSIX
-    msvcrt = None  # type: ignore[assignment]
-
 from .guard import (
     GuardConfig,
     GuardError,
@@ -42,6 +32,13 @@ from .guard import (
 )
 from .security import redact_trace_record
 from .session_scan import compute_transcript_spend_usd
+
+_fcntl: Any = None
+_msvcrt: Any = None
+if sys.platform != "win32":
+    import fcntl as _fcntl
+else:
+    import msvcrt as _msvcrt
 
 DEFAULT_HOOK_STATE_DIR = Path.home() / ".cache" / "agent-cost-guard" / "claude-hooks"
 
@@ -57,23 +54,23 @@ def _session_file_lock(state_file: Path) -> Iterator[None]:
     state_file.parent.mkdir(parents=True, exist_ok=True)
     lock_path = state_file.with_suffix(".lock")
     with open(lock_path, "a+b") as lock_fh:
-        if fcntl is not None:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        elif msvcrt is not None:  # pragma: no cover - Windows
+        if _fcntl is not None:
+            _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_EX)
+        elif _msvcrt is not None:
             lock_fh.seek(0)
             if lock_fh.tell() == 0 and lock_path.stat().st_size == 0:
                 lock_fh.write(b"0")
                 lock_fh.flush()
             lock_fh.seek(0)
-            msvcrt.locking(lock_fh.fileno(), msvcrt.LK_LOCK, 1)
+            _msvcrt.locking(lock_fh.fileno(), _msvcrt.LK_LOCK, 1)
         try:
             yield
         finally:
-            if fcntl is not None:
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
-            elif msvcrt is not None:  # pragma: no cover - Windows
+            if _fcntl is not None:
+                _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_UN)
+            elif _msvcrt is not None:
                 lock_fh.seek(0)
-                msvcrt.locking(lock_fh.fileno(), msvcrt.LK_UNLCK, 1)
+                _msvcrt.locking(lock_fh.fileno(), _msvcrt.LK_UNLCK, 1)
 
 
 def _flatten_text(value: Any) -> str:
@@ -121,8 +118,12 @@ def _load_session_state(state_file: Path) -> Dict[str, Any]:
                 "transcript_size": int(data.get("transcript_size") or 0),
                 "transcript_cost_usd": float(data.get("transcript_cost_usd") or 0.0),
             }
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError) as exc:
+        warnings.warn(
+            f"Corrupted Claude hook session state '{state_file}': {exc}; resetting session state.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
     return _empty_state()
 
 
@@ -445,7 +446,11 @@ def _build_hook_command(
         str(oscillation_window),
     ]
     if max_usd > 0.0:
-        formatted_usd = f"{max_usd:.2f}" if abs(max_usd - round(max_usd, 2)) < 1e-9 else f"{max_usd:.4f}".rstrip("0").rstrip(".")
+        formatted_usd = (
+            f"{max_usd:.2f}"
+            if abs(max_usd - round(max_usd, 2)) < 1e-9
+            else f"{max_usd:.4f}".rstrip("0").rstrip(".")
+        )
         parts.extend(["--max-usd", formatted_usd])
     if mode != "block":
         parts.extend(["--mode", mode])

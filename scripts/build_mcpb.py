@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from agent_cost_guard import MCP_TOOLS, __version__
+from agent_cost_guard import MCP_TOOLS, __version__  # noqa: E402
 
 FIXED_ZIP_TIME = (2026, 11, 29, 0, 0, 0)
 
@@ -42,7 +42,9 @@ def build_manifest(version: str) -> dict:
         "name": "agent-cost-guard",
         "display_name": "AgentCostGuard MCP Server",
         "version": version,
-        "description": "Zero-dep LLM cost estimator, prompt-injection scanner, MCP config auditor, and trace summarizer.",
+        "description": (
+            "Zero-dep LLM cost estimator, prompt-injection scanner, MCP config auditor, and trace summarizer."
+        ),
         "long_description": (
             "AgentCostGuard is a zero-dependency Python 3.9+ MCP server and STDIO circuit-breaker proxy. "
             "It estimates LLM costs across Gemini, OpenAI, and Anthropic models, scans untrusted text for "
@@ -99,6 +101,10 @@ def _add_bytes(zf: zipfile.ZipFile, arcname: str, data: bytes, mode: int = 0o644
     zf.writestr(info, data)
 
 
+def _read_lf_bytes(path: Path) -> bytes:
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def build_mcpb(out_path: Path, version: str = __version__) -> tuple[Path, str]:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_bytes = (json.dumps(build_manifest(version), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
@@ -109,13 +115,13 @@ def build_mcpb(out_path: Path, version: str = __version__) -> tuple[Path, str]:
         _add_bytes(zf, "manifest.json", manifest_bytes)
         if icon_path.exists():
             _add_bytes(zf, "icon.png", icon_path.read_bytes())
-        _add_bytes(zf, "server/main.py", ENTRY_SCRIPT.encode("utf-8"), mode=0o755)
+        _add_bytes(zf, "server/main.py", ENTRY_SCRIPT.replace("\r\n", "\n").encode("utf-8"), mode=0o755)
         for py_file in sorted(pkg_dir.glob("*.py")):
-            _add_bytes(zf, f"server/agent_cost_guard/{py_file.name}", py_file.read_bytes())
+            _add_bytes(zf, f"server/agent_cost_guard/{py_file.name}", _read_lf_bytes(py_file))
         data_dir = pkg_dir / "data"
         if data_dir.is_dir():
             for data_file in sorted(data_dir.glob("*.json")):
-                _add_bytes(zf, f"server/agent_cost_guard/data/{data_file.name}", data_file.read_bytes())
+                _add_bytes(zf, f"server/agent_cost_guard/data/{data_file.name}", _read_lf_bytes(data_file))
 
     digest = hashlib.sha256(out_path.read_bytes()).hexdigest()
     return out_path, digest

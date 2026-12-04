@@ -23,10 +23,20 @@ TRACKED_ITEMS = [
 ]
 
 
+def _validate_https_url(url: str) -> str:
+    if not url.startswith("https://"):
+        raise ValueError(f"Only https:// URLs are permitted, got: {url!r}")
+    return url
+
+
 def http_json(url: str, headers: dict[str, str] | None = None) -> tuple[int, object]:
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "agent-cost-guard-metrics"})
+    safe_url = _validate_https_url(url)
+    req = urllib.request.Request(  # noqa: S310
+        safe_url, headers=headers or {"User-Agent": "agent-cost-guard-metrics"}
+    )
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        # Scheme strictly validated to https:// by _validate_https_url above
+        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310  # nosec B310
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return exc.code, {"error": exc.read().decode("utf-8", errors="replace")[:300]}
@@ -35,9 +45,11 @@ def http_json(url: str, headers: dict[str, str] | None = None) -> tuple[int, obj
 
 
 def http_text(url: str) -> tuple[int, str]:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    safe_url = _validate_https_url(url)
+    req = urllib.request.Request(safe_url, headers={"User-Agent": "Mozilla/5.0"})  # noqa: S310
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        # Scheme strictly validated to https:// by _validate_https_url above
+        with urllib.request.urlopen(req, timeout=20) as resp:  # noqa: S310  # nosec B310
             return resp.status, resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return exc.code, ""
@@ -113,9 +125,13 @@ def collect(gh_token: str | None) -> dict:
         "github_forks": repo_data.get("forks_count", 0) if isinstance(repo_data, dict) else 0,
         "github_open_issues": repo_data.get("open_issues_count", 0) if isinstance(repo_data, dict) else 0,
         "github_views_14d": views_data.get("count", 0) if v_code == 200 and isinstance(views_data, dict) else None,
-        "github_views_uniques_14d": views_data.get("uniques", 0) if v_code == 200 and isinstance(views_data, dict) else None,
+        "github_views_uniques_14d": (
+            views_data.get("uniques", 0) if v_code == 200 and isinstance(views_data, dict) else None
+        ),
         "github_clones_14d": clones_data.get("count", 0) if c_code == 200 and isinstance(clones_data, dict) else None,
-        "github_clones_uniques_14d": clones_data.get("uniques", 0) if c_code == 200 and isinstance(clones_data, dict) else None,
+        "github_clones_uniques_14d": (
+            clones_data.get("uniques", 0) if c_code == 200 and isinstance(clones_data, dict) else None
+        ),
         "github_referrers": refs_data if isinstance(refs_data, list) else [],
         "github_latest_tag": latest_tag,
         "github_latest_release_downloads": latest_dl,
@@ -152,13 +168,29 @@ def write_outputs(snapshot: dict, out_dir: Path) -> str:
     lines = [
         "# AgentCostGuard Daily Commercial & Adoption Dashboard",
         "",
-        f"**Updated (UTC):** `{snapshot['timestamp_utc']}` | **PyPI:** `{snapshot['pypi_version']}` | **AgentTested:** `{snapshot['agenttested_score']}` (`v{snapshot['agenttested_version']}`)",
+        (
+            f"**Updated (UTC):** `{snapshot['timestamp_utc']}` | **PyPI:** `{snapshot['pypi_version']}` | "
+            f"**AgentTested:** `{snapshot['agenttested_score']}` (`v{snapshot['agenttested_version']}`)"
+        ),
         "",
         f"- **Paying Customers:** `{paid_customers} / 5` (`${gross_usd:.2f} USD` gross)",
-        f"- **PyPI Downloads (no mirrors):** `{snapshot['pypi_total_without_mirrors']}` total (`{snapshot['pypi_last_day']}` last day)",
-        f"- **GitHub Release Downloads:** `{snapshot['github_total_release_downloads']}` total (`{snapshot['github_latest_tag']}`: `{snapshot['github_latest_release_downloads']}`)",
-        f"- **GitHub Traffic (14d):** `{snapshot['github_views_14d']}` views (`{snapshot['github_views_uniques_14d']}` unique) · `{snapshot['github_clones_14d']}` clones (`{snapshot['github_clones_uniques_14d']}` unique)",
-        f"- **GitHub Community:** `{snapshot['github_stars']}` stars · `{snapshot['github_forks']}` forks · `{snapshot['github_open_issues']}` open issues",
+        (
+            f"- **PyPI Downloads (no mirrors):** `{snapshot['pypi_total_without_mirrors']}` total "
+            f"(`{snapshot['pypi_last_day']}` last day)"
+        ),
+        (
+            f"- **GitHub Release Downloads:** `{snapshot['github_total_release_downloads']}` total "
+            f"(`{snapshot['github_latest_tag']}`: `{snapshot['github_latest_release_downloads']}`)"
+        ),
+        (
+            f"- **GitHub Traffic (14d):** `{snapshot['github_views_14d']}` views "
+            f"(`{snapshot['github_views_uniques_14d']}` unique) · `{snapshot['github_clones_14d']}` clones "
+            f"(`{snapshot['github_clones_uniques_14d']}` unique)"
+        ),
+        (
+            f"- **GitHub Community:** `{snapshot['github_stars']}` stars · "
+            f"`{snapshot['github_forks']}` forks · `{snapshot['github_open_issues']}` open issues"
+        ),
         "",
         "## Tracked External PRs & Submissions",
     ]
@@ -174,7 +206,8 @@ def write_outputs(snapshot: dict, out_dir: Path) -> str:
     for r in rows[-30:]:
         lines.append(
             f"| {r['date_utc']} | {r['pypi_total_without_mirrors']} | {r.get('pypi_last_day', 0)} | "
-            f"{r['github_total_release_downloads']} | {r.get('github_views_14d')} ({r.get('github_views_uniques_14d')}) | "
+            f"{r['github_total_release_downloads']} | "
+            f"{r.get('github_views_14d')} ({r.get('github_views_uniques_14d')}) | "
             f"{r['github_stars']} | {r.get('paid_customers', 0)} | ${r.get('gross_revenue_usd', 0.0):.2f} |"
         )
 

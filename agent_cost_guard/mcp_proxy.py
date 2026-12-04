@@ -16,13 +16,13 @@ batched JSON-RPC 2.0 messages (``tools/call`` and ``tools/list``) to enforce:
 from __future__ import annotations
 
 import json
-import subprocess
+import subprocess  # nosec B404
 import sys
 import threading
 import time
 import warnings
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional, Sequence, TextIO, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, TextIO, Tuple
 
 from .guard import (
     BudgetExceededError,
@@ -107,6 +107,7 @@ class MCPStdioProxy:
         max_expired_history: int = 4096,
         inspect_tools_list: bool = True,
         reject_expired_responses: bool = False,
+        clock: Optional[Callable[[], float]] = None,
     ) -> None:
         self.guard = guard
         self.model = model
@@ -116,6 +117,7 @@ class MCPStdioProxy:
         self.max_expired_history = max(64, int(max_expired_history))
         self.inspect_tools_list = inspect_tools_list
         self.reject_expired_responses = reject_expired_responses
+        self._clock: Callable[[], float] = clock or time.monotonic
         self._lock = threading.Lock()
         # key -> (kind, tool_name, tool_args, in_tokens, reservation_id, pre_warning_note, created_at)
         self._pending_calls: Dict[str, Tuple[str, str, Any, int, Optional[str], str, float]] = {}
@@ -173,7 +175,7 @@ class MCPStdioProxy:
     def release_all_pending(self) -> None:
         """Release any uncommitted reservations (e.g. if child server process dies)."""
         with self._lock:
-            now = time.time()
+            now = self._clock()
             for k, (kind, tool_name, tool_args, in_tok, res_id, pre_note, _) in list(self._pending_calls.items()):
                 if res_id:
                     self.guard.release_reservation(res_id, note="proxy_shutdown")
@@ -226,13 +228,13 @@ class MCPStdioProxy:
 
         method = msg.get("method")
         req_id = msg.get("id")
-        now = time.time()
+        now = self._clock()
 
         if method == "tools/list" and req_id is not None and self.inspect_tools_list:
-            key = json.dumps(req_id, sort_keys=True)
+            ctrl_key = json.dumps(req_id, sort_keys=True)
             with self._lock:
                 self._evict_stale_pending(now)
-                if key in self._pending_calls or key in self._control_ids:
+                if ctrl_key in self._pending_calls or ctrl_key in self._control_ids:
                     return None, _make_jsonrpc_error(
                         req_id,
                         "AgentCostGuard rejected duplicate in-flight JSON-RPC request id.",
@@ -244,21 +246,21 @@ class MCPStdioProxy:
                         f"AgentCostGuard rejected request: max_pending_calls ({self.max_pending_calls}) saturated.",
                         {"guard": "pending_overflow"},
                     )
-                self._pending_calls[key] = ("tools/list", "__tools_list__", {}, 0, None, "", now)
+                self._pending_calls[ctrl_key] = ("tools/list", "__tools_list__", {}, 0, None, "", now)
             return msg, None
 
         if method != "tools/call":
             if req_id is not None and method is not None:
-                key = json.dumps(req_id, sort_keys=True)
+                ctrl_key = json.dumps(req_id, sort_keys=True)
                 with self._lock:
-                    if key in self._pending_calls or key in self._control_ids:
+                    if ctrl_key in self._pending_calls or ctrl_key in self._control_ids:
                         return None, _make_jsonrpc_error(
                             req_id,
                             "AgentCostGuard rejected duplicate in-flight JSON-RPC request id.",
                             {"guard": "duplicate_id"},
                         )
-                    self._control_ids[key] = now
-                    self._control_ids.move_to_end(key)
+                    self._control_ids[ctrl_key] = now
+                    self._control_ids.move_to_end(ctrl_key)
                     while len(self._control_ids) > self.max_expired_history:
                         self._control_ids.popitem(last=False)
             return msg, None
@@ -269,7 +271,7 @@ class MCPStdioProxy:
 
         tool_name = str(params.get("name") or "")
         tool_args = params.get("arguments", {})
-        key = json.dumps(req_id, sort_keys=True) if req_id is not None else None
+        key: Optional[str] = json.dumps(req_id, sort_keys=True) if req_id is not None else None
 
         with self._lock:
             self._evict_stale_pending(now)
@@ -442,7 +444,7 @@ class MCPStdioProxy:
 
         req_id = msg["id"]
         key = json.dumps(req_id, sort_keys=True)
-        now = time.time()
+        now = self._clock()
 
         with self._lock:
             self._evict_stale_pending(now)
@@ -648,7 +650,8 @@ def run_mcp_stdio_proxy(
     proxy = MCPStdioProxy(guard=guard, model=model)
     out_lock = threading.Lock()
 
-    proc = subprocess.Popen(
+    # Explicit caller-configured MCP server argv with shell=False
+    proc = subprocess.Popen(  # noqa: S603  # nosec B603
         list(command),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -657,7 +660,11 @@ def run_mcp_stdio_proxy(
         encoding="utf-8",
         bufsize=1,
     )
-    assert proc.stdin is not None and proc.stdout is not None
+    if proc.stdin is None or proc.stdout is None:
+        proc.kill()
+        raise RuntimeError("Failed to attach stdio pipes to child MCP server process.")
+    proc_stdin = proc.stdin
+    proc_stdout = proc.stdout
 
     def write_client(line: str) -> None:
         with out_lock:
@@ -665,8 +672,7 @@ def run_mcp_stdio_proxy(
             c_out.flush()
 
     def pump_server() -> None:
-        assert proc.stdout is not None
-        for line in proc.stdout:
+        for line in proc_stdout:
             out_line = proxy.handle_server_line(line)
             if out_line is not None:
                 write_client(out_line)
@@ -680,8 +686,8 @@ def run_mcp_stdio_proxy(
             if immediate_reply is not None:
                 write_client(immediate_reply)
             if fwd_line is not None:
-                proc.stdin.write(fwd_line)
-                proc.stdin.flush()
+                proc_stdin.write(fwd_line)
+                proc_stdin.flush()
     except BrokenPipeError:
         pass
     finally:

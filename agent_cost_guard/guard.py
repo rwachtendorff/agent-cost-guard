@@ -16,7 +16,7 @@ import warnings
 from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Deque, Dict, Iterable, List, Literal, Optional, Sequence, Tuple
+from typing import Any, Deque, Dict, Iterable, List, Literal, Optional, Tuple
 
 from .adapters import ExtractedUsage, extract_usage_from_response
 from .pricing import (
@@ -193,6 +193,14 @@ def _quasi_signature(tool_name: str, args: Any) -> str:
     return _normalize_signature(tool_name, cleaned)
 
 
+_INSERT_POOL_LEDGER_SQL = (
+    "INSERT INTO pool_ledger "
+    "(entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, "
+    "delta_usd, delta_tokens, cost_source, step_index, note) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+
+
 class SharedBudgetPool:
     """Thread-safe and optional SQLite-WAL transactional ledger & shared budget pool."""
 
@@ -225,14 +233,16 @@ class SharedBudgetPool:
             self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        assert self.db_path is not None
+        if self.db_path is None:
+            raise RuntimeError("SharedBudgetPool db_path is not configured.")
         conn = sqlite3.connect(str(self.db_path), timeout=15.0, isolation_level=None)
         conn.execute("PRAGMA busy_timeout=10000;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
     def _init_db(self) -> None:
-        assert self.db_path is not None
+        if self.db_path is None:
+            raise RuntimeError("SharedBudgetPool db_path is not configured.")
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         for attempt in range(20):
             conn = self._connect()
@@ -348,8 +358,7 @@ class SharedBudgetPool:
                     for rid, rusd, rtok in rows:
                         conn.execute("DELETE FROM pool_reservations WHERE reservation_id = ?", (rid,))
                         conn.execute(
-                            "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            _INSERT_POOL_LEDGER_SQL,
                             (
                                 f"led-{uuid.uuid4().hex[:12]}",
                                 now,
@@ -419,7 +428,8 @@ class SharedBudgetPool:
                     if self.max_concurrent_requests > 0 and active_cnt >= self.max_concurrent_requests:
                         conn.execute("ROLLBACK")
                         raise BudgetExceededError(
-                            f"[pool:{self.scope_id}] Concurrent request limit reached ({active_cnt} >= {self.max_concurrent_requests})."
+                            f"[pool:{self.scope_id}] Concurrent request limit reached "
+                            f"({active_cnt} >= {self.max_concurrent_requests})."
                         )
                     if spent_usd + res_usd + est_usd > self.max_cost_usd + 1e-9:
                         conn.execute("ROLLBACK")
@@ -434,14 +444,26 @@ class SharedBudgetPool:
                             f"({spent_tok + res_tok + est_tok} > {self.max_total_tokens})."
                         )
                     conn.execute(
-                        "INSERT INTO pool_reservations (reservation_id, scope_id, reserved_usd, reserved_tokens, created_at) "
+                        "INSERT INTO pool_reservations "
+                        "(reservation_id, scope_id, reserved_usd, reserved_tokens, created_at) "
                         "VALUES (?, ?, ?, ?, ?)",
                         (res_id, self.scope_id, est_usd, est_tok, now),
                     )
                     conn.execute(
-                        "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (f"led-{uuid.uuid4().hex[:12]}", now, "reserve", session_id, self.scope_id, res_id, est_usd, est_tok, cost_source, 0, ""),
+                        _INSERT_POOL_LEDGER_SQL,
+                        (
+                            f"led-{uuid.uuid4().hex[:12]}",
+                            now,
+                            "reserve",
+                            session_id,
+                            self.scope_id,
+                            res_id,
+                            est_usd,
+                            est_tok,
+                            cost_source,
+                            0,
+                            "",
+                        ),
                     )
                     conn.execute("COMMIT")
                 finally:
@@ -451,7 +473,8 @@ class SharedBudgetPool:
         with self._lock:
             if self.max_concurrent_requests > 0 and len(self._reservations) >= self.max_concurrent_requests:
                 raise BudgetExceededError(
-                    f"[pool:{self.scope_id}] Concurrent request limit reached ({len(self._reservations)} >= {self.max_concurrent_requests})."
+                    f"[pool:{self.scope_id}] Concurrent request limit reached "
+                    f"({len(self._reservations)} >= {self.max_concurrent_requests})."
                 )
             reserved_usd = sum(v[0] for v in self._reservations.values())
             reserved_tok = sum(v[1] for v in self._reservations.values())
@@ -497,11 +520,25 @@ class SharedBudgetPool:
                         ).fetchone()
                         if existing:
                             if reservation_id:
-                                conn.execute("DELETE FROM pool_reservations WHERE reservation_id = ?", (reservation_id,))
+                                conn.execute(
+                                    "DELETE FROM pool_reservations WHERE reservation_id = ?",
+                                    (reservation_id,),
+                                )
                             conn.execute(
-                                "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                (f"led-{uuid.uuid4().hex[:12]}", now, "deduplicated", session_id, self.scope_id, reservation_id, 0.0, 0, cost_source, step_index, f"event_id={event_id}"),
+                                _INSERT_POOL_LEDGER_SQL,
+                                (
+                                    f"led-{uuid.uuid4().hex[:12]}",
+                                    now,
+                                    "deduplicated",
+                                    session_id,
+                                    self.scope_id,
+                                    reservation_id,
+                                    0.0,
+                                    0,
+                                    cost_source,
+                                    step_index,
+                                    f"event_id={event_id}",
+                                ),
                             )
                             conn.execute("COMMIT")
                             return False
@@ -512,12 +549,12 @@ class SharedBudgetPool:
                     if reservation_id:
                         conn.execute("DELETE FROM pool_reservations WHERE reservation_id = ?", (reservation_id,))
                     conn.execute(
-                        "UPDATE pool_scopes SET spent_usd = spent_usd + ?, spent_tokens = spent_tokens + ? WHERE scope_id = ?",
+                        "UPDATE pool_scopes SET spent_usd = spent_usd + ?, "
+                        "spent_tokens = spent_tokens + ? WHERE scope_id = ?",
                         (act_usd, act_tok, self.scope_id),
                     )
                     conn.execute(
-                        "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        _INSERT_POOL_LEDGER_SQL,
                         (
                             f"led-{uuid.uuid4().hex[:12]}",
                             now,
@@ -577,9 +614,20 @@ class SharedBudgetPool:
                     conn.execute("BEGIN IMMEDIATE")
                     conn.execute("DELETE FROM pool_reservations WHERE reservation_id = ?", (reservation_id,))
                     conn.execute(
-                        "INSERT INTO pool_ledger (entry_id, timestamp_utc, action, session_id, scope_id, reservation_id, delta_usd, delta_tokens, cost_source, step_index, note) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (f"led-{uuid.uuid4().hex[:12]}", now, "release", session_id, self.scope_id, reservation_id, 0.0, 0, "unbilled", 0, note),
+                        _INSERT_POOL_LEDGER_SQL,
+                        (
+                            f"led-{uuid.uuid4().hex[:12]}",
+                            now,
+                            "release",
+                            session_id,
+                            self.scope_id,
+                            reservation_id,
+                            0.0,
+                            0,
+                            "unbilled",
+                            0,
+                            note,
+                        ),
                     )
                     conn.execute("COMMIT")
                 finally:
@@ -835,6 +883,7 @@ class SessionGuard:
         config: Optional[GuardConfig] = None,
         *,
         shared_pool: Optional[SharedBudgetPool] = None,
+        fail_on_corrupted_state: bool = False,
     ) -> "SessionGuard":
         """Restore a SessionGuard from ``config.state_path`` and release orphaned crash reservations."""
         guard = cls(session_id=session_id, config=config, shared_pool=shared_pool)
@@ -869,8 +918,16 @@ class SessionGuard:
                             for rid in orphan_ids:
                                 shared_pool.release(str(rid), session_id=session_id, note="crash_recovery_orphan")
                             guard.save_state()
-                except Exception:
-                    pass
+                except (OSError, ValueError, TypeError) as exc:
+                    if fail_on_corrupted_state:
+                        raise GuardError(
+                            f"Corrupted or unreadable SessionGuard state file '{p}': {exc}"
+                        ) from exc
+                    warnings.warn(
+                        f"Failed to restore SessionGuard state from '{p}': {exc}; starting fresh session state.",
+                        RuntimeWarning,
+                        stacklevel=2,
+                    )
         return guard
 
     def _handle_violation(self, exc: GuardError) -> Optional[str]:
@@ -952,28 +1009,32 @@ class SessionGuard:
             active_cnt = len(self._active_reservations)
             if self.config.max_concurrent_requests > 0 and active_cnt >= self.config.max_concurrent_requests:
                 exc = BudgetExceededError(
-                    f"[{self.session_id}] Concurrent request limit reached ({active_cnt} >= {self.config.max_concurrent_requests})."
+                    f"[{self.session_id}] Concurrent request limit reached "
+                    f"({active_cnt} >= {self.config.max_concurrent_requests})."
                 )
                 self._handle_violation(exc)
 
             projected_steps = self.step_count + (active_cnt if count_in_flight_step else 0) + 1
             if projected_steps > self.config.max_steps:
                 exc = BudgetExceededError(
-                    f"[{self.session_id}] Preventive step check failed (projected {projected_steps} > {self.config.max_steps})."
+                    f"[{self.session_id}] Preventive step check failed "
+                    f"(projected {projected_steps} > {self.config.max_steps})."
                 )
                 self._handle_violation(exc)
 
             projected_usd = self.total_cost_usd + self.reserved_cost_usd + worst_usd
             if projected_usd > self.config.max_cost_usd + 1e-9:
                 exc = BudgetExceededError(
-                    f"[{self.session_id}] Preventive USD cap: projected ${projected_usd:.4f} > cap ${self.config.max_cost_usd:.4f}."
+                    f"[{self.session_id}] Preventive USD cap: "
+                    f"projected ${projected_usd:.4f} > cap ${self.config.max_cost_usd:.4f}."
                 )
                 self._handle_violation(exc)
 
             projected_tokens = self.total_tokens + self.reserved_tokens + worst_tokens
             if projected_tokens > self.config.max_total_tokens:
                 exc = BudgetExceededError(
-                    f"[{self.session_id}] Preventive token cap: projected {projected_tokens} > cap {self.config.max_total_tokens}."
+                    f"[{self.session_id}] Preventive token cap: "
+                    f"projected {projected_tokens} > cap {self.config.max_total_tokens}."
                 )
                 self._handle_violation(exc)
 
@@ -1013,7 +1074,15 @@ class SessionGuard:
             if res is not None:
                 if self.shared_pool is not None:
                     self.shared_pool.release(res.reservation_id, session_id=self.session_id, note=note)
-                self._append_ledger("release", res.reservation_id, -res.reserved_usd, -res.reserved_tokens, "unbilled", self.step_count, note)
+                self._append_ledger(
+                    "release",
+                    res.reservation_id,
+                    -res.reserved_usd,
+                    -res.reserved_tokens,
+                    "unbilled",
+                    self.step_count,
+                    note,
+                )
                 if self.config.state_path:
                     self.save_state()
 

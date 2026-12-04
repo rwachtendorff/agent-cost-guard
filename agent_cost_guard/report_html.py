@@ -91,8 +91,15 @@ def generate_html_report(
         for t, cnt in sorted(by_tool.items(), key=lambda kv: -kv[1])
     ) or '<tr><td colspan="2">No tool calls recorded</td></tr>'
 
+    def _row_class(status: str) -> str:
+        if status.startswith("blocked_"):
+            return "alert"
+        if status.startswith(("warn_", "observe_")):
+            return "warn"
+        return ""
+
     event_rows = "\n".join(
-        f"<tr class=\"{'alert' if str(r.get('status','')).startswith('blocked_') else ('warn' if str(r.get('status','')).startswith(('warn_','observe_')) else '')}\">"
+        f'<tr class="{_row_class(str(r.get("status", "")))}">'
         f"<td>{html.escape(str(r.get('session_id', '')))}</td>"
         f"<td>{int(r.get('step_index', 0))}</td>"
         f"<td>{html.escape(str(r.get('model', '')))}</td>"
@@ -111,7 +118,10 @@ def generate_html_report(
 <meta charset="utf-8">
 <title>AgentCostGuard Audit Report</title>
 <style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f6f8fb; color: #1d2430; margin: 0; padding: 28px; }}
+  body {{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f6f8fb; color: #1d2430; margin: 0; padding: 28px;
+  }}
   .wrap {{ max-width: 1120px; margin: 0 auto; }}
   h1 {{ margin: 0 0 6px 0; font-size: 24px; }}
   .sub {{ color: #5b6677; font-size: 13px; margin-bottom: 22px; }}
@@ -121,7 +131,10 @@ def generate_html_report(
   .val {{ font-size: 22px; font-weight: 700; margin-top: 4px; }}
   .val.warn {{ color: #b42318; }}
   .cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 22px; }}
-  table {{ width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dfe5ee; border-radius: 8px; overflow: hidden; font-size: 13px; }}
+  table {{
+    width: 100%; border-collapse: collapse; background: #fff;
+    border: 1px solid #dfe5ee; border-radius: 8px; overflow: hidden; font-size: 13px;
+  }}
   th, td {{ text-align: left; padding: 9px 12px; border-bottom: 1px solid #edf1f6; }}
   th {{ background: #f0f4fa; color: #2b5797; font-weight: 600; }}
   tr.alert {{ background: #fff3f2; color: #912018; font-weight: 500; }}
@@ -131,12 +144,22 @@ def generate_html_report(
 <body>
 <div class="wrap">
   <h1>AgentCostGuard — Execution, FinOps &amp; Security Audit</h1>
-  <div class="sub">Source: {html.escape(str(jsonl_path))} · Sessions: {len(sessions)} · Cached tokens: {total_cached:,} · Reasoning tokens: {total_reasoning:,} · Warn/Observe events: {warn_count} · Estimated/Fallback MCP cost: ${estimated_mcp_cost:.4f}</div>
+  <div class="sub">
+    Source: {html.escape(str(jsonl_path))} · Sessions: {len(sessions)} ·
+    Cached tokens: {total_cached:,} · Reasoning tokens: {total_reasoning:,} ·
+    Warn/Observe events: {warn_count} · Estimated/Fallback MCP cost: ${estimated_mcp_cost:.4f}
+  </div>
   <div class="grid">
-    <div class="card"><div class="label">Provider-Reported Spend</div><div class="val">${reported_provider_cost:.4f}</div></div>
+    <div class="card">
+      <div class="label">Provider-Reported Spend</div>
+      <div class="val">${reported_provider_cost:.4f}</div>
+    </div>
     <div class="card"><div class="label">Total Tokens</div><div class="val">{total_in + total_out:,}</div></div>
     <div class="card"><div class="label">Recorded Steps</div><div class="val">{total_records:,}</div></div>
-    <div class="card"><div class="label">Blocked Loops / Alerts</div><div class="val {'warn' if blocked_count else ''}">{blocked_count}</div></div>
+    <div class="card">
+      <div class="label">Blocked Loops / Alerts</div>
+      <div class="val {'warn' if blocked_count else ''}">{blocked_count}</div>
+    </div>
   </div>
   <div class="cols">
     <div>

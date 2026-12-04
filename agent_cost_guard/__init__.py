@@ -66,11 +66,14 @@ from .session_scan import (
 )
 
 __all__ = [
+    "AgentLifecycleHook",
     "BudgetExceededError",
     "BudgetReservation",
+    "CostSource",
     "ExtractedUsage",
     "GuardConfig",
     "GuardError",
+    "LedgerEntry",
     "LoopDetectedError",
     "MCP_PROMPTS",
     "MCP_RESOURCES",
@@ -79,6 +82,8 @@ __all__ = [
     "MODEL_PRICING_PER_1M",
     "MODEL_RATE_SPECS",
     "ModelRateSpec",
+    "PRICING_CATALOG_SOURCES",
+    "PRICING_CATALOG_VERSION",
     "PolicyRule",
     "PolicyViolationError",
     "SecurityScanResult",
@@ -98,6 +103,8 @@ __all__ = [
     "evaluate_claude_hook_event",
     "extract_usage_from_response",
     "generate_html_report",
+    "get_pricing_catalog_metadata",
+    "guarded_llm_call",
     "handle_mcp_server_message",
     "install_claude_hooks_config",
     "iter_jsonl_records",

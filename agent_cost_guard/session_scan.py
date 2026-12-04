@@ -69,7 +69,8 @@ def _extract_turns_from_record(rec: Dict[str, Any]) -> List[Dict[str, Any]]:
     msg = rec.get("message")
     if rec.get("type") == "assistant" and isinstance(msg, dict):
         model = str(msg.get("model") or rec.get("model") or "unknown")
-        usage = msg.get("usage") if isinstance(msg.get("usage"), dict) else {}
+        raw_usage = msg.get("usage")
+        usage: Dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
         in_tok = int(usage.get("input_tokens") or 0)
         cache_read = int(usage.get("cache_read_input_tokens") or 0)
         cache_create = int(usage.get("cache_creation_input_tokens") or 0)

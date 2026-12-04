@@ -14,13 +14,14 @@ Disclosure, LLM06 Excessive Agency), NIST AI RMF, and MCP Security guidelines.
 from __future__ import annotations
 
 import base64
+import binascii
 import fnmatch
 import hashlib
 import json
 import re
 import unicodedata
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional, Pattern, Sequence, Tuple
 
 EnforcementMode = Literal["block", "warn", "observe"]
@@ -53,13 +54,13 @@ def normalize_untrusted_text(text: str, max_decode_bytes: int = 8192) -> Tuple[s
     if "%" in nfkc:
         try:
             unquoted = urllib.parse.unquote(nfkc)
-            if unquoted != nfkc:
-                unquoted_nfkc = unicodedata.normalize("NFKC", unquoted)
-                fragments.append(unquoted_nfkc)
-                scan_sources.append(unquoted_nfkc)
-                evasion_signals.append("url_encoded_content")
-        except Exception:
-            pass
+        except (ValueError, TypeError):
+            unquoted = nfkc
+        if unquoted != nfkc:
+            unquoted_nfkc = unicodedata.normalize("NFKC", unquoted)
+            fragments.append(unquoted_nfkc)
+            scan_sources.append(unquoted_nfkc)
+            evasion_signals.append("url_encoded_content")
 
     decoded_total_bytes = 0
     seen_b64: set[str] = set()
@@ -77,14 +78,14 @@ def normalize_untrusted_text(text: str, max_decode_bytes: int = 8192) -> Tuple[s
                     if ("-" in padded or "_" in padded)
                     else base64.b64decode(padded, validate=True)
                 )
-                decoded = raw_bytes.decode("utf-8", errors="ignore")
-                printable = sum(1 for c in decoded if c.isprintable() or c.isspace())
-                if len(decoded) >= 12 and printable / max(1, len(decoded)) > 0.85:
-                    decoded_total_bytes += len(raw_bytes)
-                    fragments.append(unicodedata.normalize("NFKC", decoded))
-                    evasion_signals.append("base64_encoded_text")
-            except Exception:
-                pass
+            except (binascii.Error, ValueError):
+                continue
+            decoded = raw_bytes.decode("utf-8", errors="ignore")
+            printable = sum(1 for c in decoded if c.isprintable() or c.isspace())
+            if len(decoded) >= 12 and printable / max(1, len(decoded)) > 0.85:
+                decoded_total_bytes += len(raw_bytes)
+                fragments.append(unicodedata.normalize("NFKC", decoded))
+                evasion_signals.append("base64_encoded_text")
 
         for hex_cand in _HEX_CANDIDATE_RE.findall(src)[:64]:
             if len(hex_cand) > max_decode_bytes * 2:
@@ -93,14 +94,14 @@ def normalize_untrusted_text(text: str, max_decode_bytes: int = 8192) -> Tuple[s
                 break
             try:
                 raw_bytes = bytes.fromhex(hex_cand)
-                decoded = raw_bytes.decode("utf-8", errors="ignore")
-                printable = sum(1 for c in decoded if c.isprintable() or c.isspace())
-                if len(decoded) >= 12 and printable / max(1, len(decoded)) > 0.85:
-                    decoded_total_bytes += len(raw_bytes)
-                    fragments.append(unicodedata.normalize("NFKC", decoded))
-                    evasion_signals.append("hex_encoded_text")
-            except Exception:
-                pass
+            except ValueError:
+                continue
+            decoded = raw_bytes.decode("utf-8", errors="ignore")
+            printable = sum(1 for c in decoded if c.isprintable() or c.isspace())
+            if len(decoded) >= 12 and printable / max(1, len(decoded)) > 0.85:
+                decoded_total_bytes += len(raw_bytes)
+                fragments.append(unicodedata.normalize("NFKC", decoded))
+                evasion_signals.append("hex_encoded_text")
 
     return "\n".join(fragments), sorted(set(evasion_signals))
 
@@ -220,7 +221,13 @@ SECRET_PATTERNS: Tuple[Tuple[str, Pattern[str]], ...] = (
     ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
     ("private_key_pem", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----")),
-    ("db_uri_password", re.compile(r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/]+:[^@\s]+@[^\s]+", re.IGNORECASE)),
+    (
+        "db_uri_password",
+        re.compile(
+            r"\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/]+:[^@\s]+@[^\s]+",
+            re.IGNORECASE,
+        ),
+    ),
     ("bearer_token", re.compile(r"\bBearer\s+[A-Za-z0-9._-]{16,}", re.IGNORECASE)),
     ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
 )

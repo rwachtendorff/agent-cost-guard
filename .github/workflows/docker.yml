@@ -12,14 +12,18 @@ on:
     types: [published]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   docker:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Read package version
         id: meta
@@ -63,13 +67,22 @@ jobs:
           PY
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push container image to GHCR
+        id: push
         run: |
           docker push "ghcr.io/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}"
           docker push "ghcr.io/${{ steps.meta.outputs.repo }}:latest"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "ghcr.io/${{ steps.meta.outputs.repo }}:${{ steps.meta.outputs.version }}")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.8.1
+
+      - name: Sign pushed container digest (Sigstore keyless OIDC)
+        run: cosign sign --yes "${{ steps.push.outputs.digest }}"

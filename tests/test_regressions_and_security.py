@@ -641,13 +641,20 @@ class TestAuditRegressionsAndSecurity(unittest.TestCase):
         self.assertAlmostEqual(specs["o3-pro"].input_usd_per_1m, 20.0, places=5)
 
         # B. MCP late/expired/untracked responses MUST NEVER bypass security or accounting
+        now_t = [1000.0]
         g_late = SessionGuard("s-late", GuardConfig(max_steps=10, max_cost_usd=10.0))
-        proxy = MCPStdioProxy(guard=g_late, model="gpt-4o-mini", pending_ttl_s=0.02, max_pending_calls=2)
+        proxy = MCPStdioProxy(
+            guard=g_late,
+            model="gpt-4o-mini",
+            pending_ttl_s=5.0,
+            max_pending_calls=2,
+            clock=lambda: now_t[0],
+        )
 
         req_a = json.dumps({"jsonrpc": "2.0", "id": 101, "method": "tools/call", "params": {"name": "fetch", "arguments": {"q": "a"}}})
         fwd_a, _ = proxy.handle_client_line(req_a)
         self.assertIsNotNone(fwd_a)
-        _time.sleep(0.05)  # Expire req_a via TTL
+        now_t[0] += 6.0  # Expire req_a deterministically via virtual clock
 
         # Trigger eviction on new request -> req_a moves to _expired_calls and its reservation is released
         req_b = json.dumps({"jsonrpc": "2.0", "id": 102, "method": "tools/call", "params": {"name": "fetch", "arguments": {"q": "b"}}})
@@ -676,10 +683,16 @@ class TestAuditRegressionsAndSecurity(unittest.TestCase):
         self.assertEqual(json.loads(tools_reply or "{}")["error"]["data"]["guard"], "catalog_security")
 
         # reject_expired_responses=True blocks even clean expired responses
+        strict_t = [2000.0]
         g_strict_exp = SessionGuard("s-exp-strict", GuardConfig(max_steps=10))
-        proxy_strict = MCPStdioProxy(guard=g_strict_exp, pending_ttl_s=0.02, reject_expired_responses=True)
+        proxy_strict = MCPStdioProxy(
+            guard=g_strict_exp,
+            pending_ttl_s=5.0,
+            reject_expired_responses=True,
+            clock=lambda: strict_t[0],
+        )
         proxy_strict.handle_client_line(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ok", "arguments": {}}}))
-        _time.sleep(0.05)
+        strict_t[0] += 6.0
         proxy_strict.handle_client_line(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "ok2", "arguments": {}}}))
         clean_late = proxy_strict.handle_server_line(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "ok"}]}}))
         self.assertEqual(json.loads(clean_late or "{}")["error"]["data"]["guard"], "expired_response")

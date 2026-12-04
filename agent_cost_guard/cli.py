@@ -353,7 +353,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
-        print(f"AgentCostGuard Doctor v{__version__} (Python {payload['python']}, {payload['models_supported']} models)")
+        print(
+            f"AgentCostGuard Doctor v{__version__} "
+            f"(Python {payload['python']}, {payload['models_supported']} models)"
+        )
         print(f"Status: {verdict}")
         print(f"  MCP configs checked: {len(mcp_reports)} | unprotected stdio servers: {unprotected_total}")
         print(f"  Claude Code Pre/PostToolUse hooks active: {hooks_protected}")
@@ -480,7 +483,12 @@ def main(argv: list[str] | None = None) -> int:
     p_mcp.add_argument("--max-steps", type=int, default=40)
     p_mcp.add_argument("--max-tokens", type=int, default=250_000)
     p_mcp.add_argument("--max-cost-usd", type=float, default=1.00)
-    p_mcp.add_argument("--max-concurrent", type=int, default=0, help="Max simultaneous in-flight MCP calls (0=unlimited)")
+    p_mcp.add_argument(
+        "--max-concurrent",
+        type=int,
+        default=0,
+        help="Max simultaneous in-flight MCP calls (0=unlimited)",
+    )
     p_mcp.add_argument("--repeat-limit", type=int, default=3)
     p_mcp.add_argument("--oscillation-window", type=int, default=6)
     p_mcp.add_argument("--blocked-tools", default="", help="Comma-separated tool glob patterns to block")
@@ -516,7 +524,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Wrap stdio mcpServers in Claude Desktop / Cursor / Windsurf JSON config with mcp-proxy",
     )
     p_wrap.add_argument("config", nargs="?", help="Path to claude_desktop_config.json or mcp.json")
-    p_wrap.add_argument("--discover", action="store_true", help="Auto-discover Claude/Cursor/Windsurf/VS Code MCP configs")
+    p_wrap.add_argument(
+        "--discover",
+        action="store_true",
+        help="Auto-discover Claude/Cursor/Windsurf/VS Code MCP configs",
+    )
     p_wrap.add_argument("--guard-command", default="agent-cost-guard")
     p_wrap.add_argument("--max-steps", type=int, default=40)
     p_wrap.add_argument("--repeat-limit", type=int, default=3)
@@ -525,7 +537,11 @@ def main(argv: list[str] | None = None) -> int:
     p_wrap.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
     p_wrap.add_argument("--log-dir", default=None, help="Directory for per-server JSONL audit logs")
     p_wrap.add_argument("--servers", default="", help="Optional comma-separated server keys to wrap")
-    p_wrap.add_argument("--write", action="store_true", help="Write changes back to config file (default: stdout dry-run)")
+    p_wrap.add_argument(
+        "--write",
+        action="store_true",
+        help="Write changes back to config file (default: stdout dry-run)",
+    )
     p_wrap.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
     p_wrap.set_defaults(func=_cmd_wrap_config)
 
@@ -536,7 +552,12 @@ def main(argv: list[str] | None = None) -> int:
     p_chook.add_argument("--max-steps", type=int, default=80)
     p_chook.add_argument("--repeat-limit", type=int, default=3)
     p_chook.add_argument("--oscillation-window", type=int, default=6)
-    p_chook.add_argument("--max-usd", type=float, default=0.0, help="Optional live USD cap evaluated against transcript_path")
+    p_chook.add_argument(
+        "--max-usd",
+        type=float,
+        default=0.0,
+        help="Optional live USD cap evaluated against transcript_path",
+    )
     p_chook.add_argument("--blocked-tools", default="", help="Comma-separated tool glob patterns to block")
     p_chook.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
     p_chook.add_argument("--redact-logs", action="store_true")
@@ -557,7 +578,11 @@ def main(argv: list[str] | None = None) -> int:
     p_ihook.add_argument("--blocked-tools", default="", help="Comma-separated tool names to block")
     p_ihook.add_argument("--mode", choices=("block", "warn", "observe"), default="block")
     p_ihook.add_argument("--log", default=None, help="Optional JSONL audit log path")
-    p_ihook.add_argument("--write", action="store_true", help="Write changes back to settings.json (default: stdout dry-run)")
+    p_ihook.add_argument(
+        "--write",
+        action="store_true",
+        help="Write changes back to settings.json (default: stdout dry-run)",
+    )
     p_ihook.add_argument("--backup", action="store_true", help="Create .bak copy when --write is set")
     p_ihook.set_defaults(func=_cmd_install_hooks)
 
@@ -593,7 +618,12 @@ def main(argv: list[str] | None = None) -> int:
     p_est.add_argument("--output-tokens", type=int, default=1000, help="Output token count (default: 1000)")
     p_est.add_argument("--cached-tokens", type=int, default=0, help="Cached input tokens (default: 0)")
     p_est.add_argument("--cache-write-tokens", type=int, default=0, help="Cache creation input tokens (default: 0)")
-    p_est.add_argument("--reasoning-tokens", type=int, default=0, help="Additional reasoning tokens billed at output rate")
+    p_est.add_argument(
+        "--reasoning-tokens",
+        type=int,
+        default=0,
+        help="Additional reasoning tokens billed at output rate",
+    )
     p_est.add_argument("--modality", choices=("standard", "batch", "flex"), default="standard")
     p_est.add_argument(
         "--unknown-model-policy",
