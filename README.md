@@ -7,6 +7,8 @@
 [![Glama MCP server](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard/badges/score.svg)](https://glama.ai/mcp/servers/@rwachtendorff/agent-cost-guard)
 [![agent-cost-guard on otra.city](https://otra.city/badge/agent-cost-guard.svg)](https://otra.city/s/agent-cost-guard)
 [![Listed on chen.media/mcp](https://chen.media/mcp/badge/github-rwachtendorff-agent-cost-guard.svg)](https://chen.media/mcp/github-rwachtendorff-agent-cost-guard)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-rwachtendorff-agent-cost-guard-d93e865f/badge.svg)](https://tensorblock.co/mcp/servers/github-rwachtendorff-agent-cost-guard-d93e865f)
+[![Listed on MCP Harbor](https://mcpharbor.app/badge/rwachtendorff-agent-cost-guard.svg)](https://mcpharbor.app/tools/rwachtendorff-agent-cost-guard/)
 
 Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 
@@ -15,8 +17,8 @@ Find us on the [Chen Media MCP Directory](https://chen.media/mcp)
 Stops runaway token bills, infinite `tool_call` loops, ping-pong oscillations (`A -> B -> A -> B`), and common prompt-injection/secret-exfiltration patterns before they drain your API budget.
 
 - **Install (PyPI):** `pip install agent-cost-guard` (or zero-install via `uvx agent-cost-guard mcp-server`)
-- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.1`
-- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.1/agent-cost-guard-mcp-0.7.1.mcpb
+- **Container (Zero Python):** `docker run -i --rm ghcr.io/rwachtendorff/agent-cost-guard:0.7.2`
+- **1-Click Claude Desktop Extension (`.mcpb`):** https://github.com/rwachtendorff/agent-cost-guard/releases/download/v0.7.2/agent-cost-guard-mcp-0.7.2.mcpb
 - **1-Second Health Check (`doctor`):** `agent-cost-guard doctor` (audits MCP configs, Claude Code hooks, and past session loops)
 - **Claude Code Plugin, Live USD Hooks & Session Audit:** `.claude-plugin/plugin.json` + `agent-cost-guard install-hooks .claude/settings.json --max-usd 2.50 --write --backup` + `agent-cost-guard scan-sessions`
 - **Live Project Page & Interactive Simulator:** https://rwachtendorff.github.io/agent-cost-guard/
