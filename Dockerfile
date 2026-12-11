@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 LABEL io.modelcontextprotocol.server.name="io.github.rwachtendorff/agent-cost-guard"
 LABEL org.opencontainers.image.source="https://github.com/rwachtendorff/agent-cost-guard"
