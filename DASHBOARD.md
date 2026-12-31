@@ -1,10 +1,10 @@
 # AgentCostGuard Daily Commercial & Adoption Dashboard
 
-**Updated (UTC):** `2026-12-30T06:33:01.156546+00:00` | **PyPI:** `0.7.2` | **AgentTested:** `8/10` (`v0.7.1`)
+**Updated (UTC):** `2026-12-31T06:25:29.529554+00:00` | **PyPI:** `0.7.2` | **AgentTested:** `8/10` (`v0.7.1`)
 
 - **Paying Customers:** `0 / 5` (`$0.00 USD` gross)
-- **PyPI Downloads (no mirrors):** `993` total (`7` last day)
-- **GitHub Release Downloads:** `224` total (`v0.7.2`: `80`)
+- **PyPI Downloads (no mirrors):** `999` total (`0` last day)
+- **GitHub Release Downloads:** `228` total (`v0.7.2`: `82`)
 - **GitHub Traffic (14d):** `10` views (`7` unique) · `247` clones (`149` unique)
 - **GitHub Community:** `0` stars · `0` forks · `5` open issues
 
@@ -47,3 +47,4 @@
 | 2026-12-28 | 980 | 4 | 211 | 9 (7) | 0 | 0 | $0.00 |
 | 2026-12-29 | 986 | 6 | 215 | 10 (7) | 0 | 0 | $0.00 |
 | 2026-12-30 | 993 | 7 | 224 | 10 (7) | 0 | 0 | $0.00 |
+| 2026-12-31 | 999 | 0 | 228 | 10 (7) | 0 | 0 | $0.00 |
